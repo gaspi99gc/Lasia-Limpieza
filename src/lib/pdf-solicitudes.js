@@ -38,9 +38,9 @@ const hoyAR = () => new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric',
 }).format(new Date());
 
-export async function descargarPdfSolicitudes(solicitudes, filtro) {
+export async function descargarPdfSolicitudes(solicitudes, filtro, vacaciones = false) {
     const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
     const hoy = hoyAR();
-    const doc = armarPdfSolicitudes(jsPDF, autoTable, { filas: filasPdf(solicitudes), titulo: tituloPdf(filtro, hoy) });
+    const doc = armarPdfSolicitudes(jsPDF, autoTable, { filas: filasPdf(solicitudes), titulo: tituloPdf(filtro, hoy, vacaciones) });
     doc.save(`Solicitudes de personal ${hoy.replaceAll('/', '-')}.pdf`);
 }

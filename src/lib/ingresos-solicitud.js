@@ -1,0 +1,119 @@
+// "Ingresos del mes" de la Solicitud de Personal (2026-11-30): quién entró a
+// cada servicio y si ya tiene legajo en la app. Lógica pura, sin imports con
+// '@/': la usan la API, la pantalla y `npm test`.
+import { JORNADA_PDF, horario, fechaDMA } from './solicitud-personal.js';
+
+// ---------------------------------------------------------------------------
+// El día (YYYY-MM-DD) en Argentina de un timestamp. Argentina es UTC-3 todo el
+// año. Los timestamps de la base sin zona son UTC.
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+export function diaArgentina(ts) {
+    if (!ts) return null;
+    const s = String(ts).trim();
+    if (YMD_RE.test(s)) return s;
+    const conZona = /(Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s}Z`;
+    const t = Date.parse(conZona);
+    if (Number.isNaN(t)) return null;
+    return new Date(t - 3 * 3600000).toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------
+// Cruce con los legajos. El DNI sale de la columna dni o, si no está, del CUIL
+// (los 8 del medio). Sin ceros adelante, para que '04012345' y '4012345' sean
+// el mismo.
+const soloDigitos = (v) => String(v ?? '').replace(/\D/g, '');
+function dniDeLegajo(e) {
+    const d = soloDigitos(e.dni);
+    if (d) return d.replace(/^0+/, '');
+    const c = soloDigitos(e.cuil);
+    return c.length === 11 ? c.slice(2, 10).replace(/^0+/, '') : '';
+}
+
+// Se arma una vez por lista. Si un DNI tiene más de un legajo (se fue y volvió a
+// entrar), gana el activo.
+export function indiceLegajos(empleados) {
+    const porId = new Map();
+    const porDni = new Map();
+    for (const e of empleados || []) {
+        porId.set(Number(e.id), e);
+        const dni = dniDeLegajo(e);
+        if (!dni) continue;
+        const previo = porDni.get(dni);
+        if (!previo || (previo.estado_empleado !== 'Activo' && e.estado_empleado === 'Activo')) porDni.set(dni, e);
+    }
+    return { porId, porDni };
+}
+
+// { estado: 'activo' | 'baja' | 'falta', id?, legajo? }. Un legajo enganchado a
+// mano (employee_id) manda sobre el DNI.
+export function legajoDe(persona, indice) {
+    const e = (persona?.employee_id && indice.porId.get(Number(persona.employee_id)))
+        || indice.porDni.get(soloDigitos(persona?.dni).replace(/^0+/, ''));
+    if (!e) return { estado: 'falta' };
+    return { estado: e.estado_empleado === 'Baja' ? 'baja' : 'activo', id: e.id, legajo: e.legajo };
+}
+
+export const ESTADO_LEGAJO = { activo: 'Ya tiene legajo', baja: 'Baja', falta: 'Falta el alta' };
+
+// ---------------------------------------------------------------------------
+// Una fila por persona que entra en el mes ('YYYY-MM'), por el día que entra al
+// servicio. Las cubiertas de antes del 2026-11-30 no tienen ese día: cuentan
+// por el día que se marcaron cubiertas.
+const DIA_MS = 86400000;
+export function ingresosDelMes(solicitudes, mes) {
+    const filas = [];
+    for (const s of solicitudes || []) {
+        if (s.estado !== 'cubierta' || !Array.isArray(s.personas_tomadas)) continue;
+        const pedida = diaArgentina(s.created_at);
+        const cubierta = diaArgentina(s.cubierta_at);
+        const demora = pedida && cubierta ? Math.max(0, Math.round((Date.parse(cubierta) - Date.parse(pedida)) / DIA_MS)) : null;
+        s.personas_tomadas.forEach((p, i) => {
+            const dia = p.fecha_ingreso || cubierta;
+            if (!dia || dia.slice(0, 7) !== mes) return;
+            filas.push({
+                key: `${s.id}-${i}`,
+                dia,
+                nombre: p.nombre,
+                dni: p.dni || '',
+                legajo: p.legajo_info || { estado: 'falta' },
+                pedida,
+                cubierta,
+                demora,
+                solicitud: s,
+            });
+        });
+    }
+    return filas.sort((a, b) => a.dia.localeCompare(b.dia) || String(a.nombre).localeCompare(String(b.nombre)));
+}
+
+// ---------------------------------------------------------------------------
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+export function moverMes(mes, delta) {
+    const [a, m] = mes.split('-').map(Number);
+    const total = a * 12 + (m - 1) + delta;
+    return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+export function nombreMes(mes) {
+    const [a, m] = mes.split('-').map(Number);
+    return `${MESES[m - 1]} ${a}`;
+}
+
+// ---------------------------------------------------------------------------
+// Excel: lo mismo que la pantalla.
+export function filasExcelIngresos(filas) {
+    return (filas || []).map((f) => {
+        const s = f.solicitud;
+        return {
+            Entra: fechaDMA(f.dia),
+            Persona: f.nombre,
+            DNI: f.dni,
+            Servicio: s.service_name || '',
+            Vacaciones: s.por_vacaciones ? 'Sí' : 'No',
+            Jornada: [JORNADA_PDF[s.tipo_jornada], horario(s.hora_desde, s.hora_hasta)].filter(Boolean).join(' · '),
+            Pedida: f.pedida ? fechaDMA(f.pedida) : '',
+            Cubierta: f.cubierta ? fechaDMA(f.cubierta) : '',
+            Legajo: f.legajo.legajo ?? '',
+            'Estado del legajo': ESTADO_LEGAJO[f.legajo.estado],
+        };
+    });
+}

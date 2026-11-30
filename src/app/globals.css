@@ -5768,6 +5768,111 @@ tbody tr:hover {
   outline-offset: 1px;
 }
 
+/* Solicitud de Personal (2026-11-30): pestañas con su cantidad, filtro chico
+   por estado y el cuadro de Cubierta (nombre + día que entra). */
+.sp-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sp-tabs button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sp-num {
+  margin-left: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--badge-secondary-bg);
+  color: var(--badge-secondary-text);
+}
+.sp-filtro {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--segmented-shell-bg);
+  border: 1px solid var(--border-color);
+}
+.sp-filtro button {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 7px;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--text-muted);
+}
+.sp-filtro button:hover {
+  color: var(--text-main);
+}
+.sp-filtro button[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: #fff;
+}
+.sp-filtro .sp-num {
+  margin-left: 0.35rem;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 500;
+  background: none;
+  color: inherit;
+  opacity: 0.75;
+}
+.sp-filtro button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.cubierta-fila {
+  display: grid;
+  grid-template-columns: 1fr minmax(140px, 170px);
+  gap: 0.75rem;
+}
+@media (max-width: 640px) {
+  .sp-tabs {
+    gap: 0;
+  }
+  .sp-tabs button {
+    padding: 0.55rem 0.45rem;
+    font-size: 0.88rem;
+  }
+  .sp-tabs .sp-num {
+    margin-left: 0.3rem;
+  }
+  .sp-tabs .sp-largo {
+    display: none;
+  }
+  .cubierta-fila {
+    grid-template-columns: 1fr;
+  }
+  /* En el celular cada celda es "etiqueta | contenido": las celdas con varias
+     líneas (servicio, dirección, supervisor…) se apilan a la derecha en vez de
+     repartirse a lo ancho. */
+  .mobile-cards-table.sp-tabla td:not(.mobile-hide-label) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 0.75rem;
+    justify-items: end;
+  }
+  .mobile-cards-table.sp-tabla td::before {
+    grid-row: 1 / span 10;
+    align-self: start;
+    justify-self: start;
+  }
+  .mobile-cards-table.sp-tabla td > * {
+    grid-column: 2;
+  }
+  .mobile-cards-table.sp-tabla td[colspan] {
+    display: block;
+  }
+}
+
 .agenda-barra {
   display: flex;
   align-items: center;
