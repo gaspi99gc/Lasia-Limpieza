@@ -6,6 +6,7 @@
 // usuario), se muestra el apodo tal cual: mejor eso que nada.
 import { supervisoresPorServicio } from './supervisores-servicio.js';
 import { direccionCorta } from './solicitud-personal.js';
+import { indiceLegajos, legajoDe } from './ingresos-solicitud.js';
 
 /**
  * @param db         cliente de Supabase (service role)
@@ -40,4 +41,27 @@ export async function datosServicios(db, serviceIds) {
         });
     }
     return out;
+}
+
+/**
+ * Le suma a cada persona de las cubiertas su legajo (legajo_info): si ya tiene
+ * alta, si se fue o si falta el alta. Para la pestaña "Ingresos del mes".
+ * Trae los legajos de a 1000 (la API corta ahí).
+ */
+export async function conLegajos(db, rows) {
+    const hay = (rows || []).some((r) => r.estado === 'cubierta' && Array.isArray(r.personas_tomadas) && r.personas_tomadas.length);
+    if (!hay) return rows;
+    let empleados = [];
+    for (let desde = 0; ; desde += 1000) {
+        const { data, error } = await db.from('employees')
+            .select('id, legajo, dni, cuil, estado_empleado')
+            .order('id').range(desde, desde + 999);
+        if (error) throw error;
+        empleados = empleados.concat(data || []);
+        if (!data || data.length < 1000) break;
+    }
+    const indice = indiceLegajos(empleados);
+    return rows.map((r) => (r.estado === 'cubierta' && Array.isArray(r.personas_tomadas)
+        ? { ...r, personas_tomadas: r.personas_tomadas.map((p) => ({ ...p, legajo_info: legajoDe(p, indice) })) }
+        : r));
 }

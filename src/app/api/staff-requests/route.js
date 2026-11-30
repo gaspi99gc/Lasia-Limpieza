@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/db';
 import { limpiarSexo } from '@/lib/sexo-solicitud';
 import { limpiarGrupo } from '@/lib/solicitud-personal';
-import { datosServicios } from '@/lib/solicitud-personal-server';
+import { datosServicios, conLegajos } from '@/lib/solicitud-personal-server';
 
 export const ESTADOS = ['pendiente', 'en_proceso', 'cubierta'];
 const JORNADAS = ['completa', 'media', 'turno'];
@@ -55,7 +55,7 @@ export async function GET() {
             console.error('Error fetching service data for staff_requests:', e);
         }
 
-        const rows = (data || []).map(r => ({
+        let rows = (data || []).map(r => ({
             ...r,
             service_name: r.services?.name || null,
             service_name_2: r.servicio2?.name || null,
@@ -64,6 +64,14 @@ export async function GET() {
             services: undefined,
             servicio2: undefined,
         }));
+
+        // Si cada persona que entró ya tiene legajo ("Ingresos del mes"). Si
+        // falla, la lista sale igual y la pestaña muestra "Falta el alta".
+        try {
+            rows = await conLegajos(supabase, rows);
+        } catch (e) {
+            console.error('Error cruzando legajos para staff_requests:', e);
+        }
         return Response.json(rows);
     } catch (error) {
         console.error('Error fetching staff_requests:', error);

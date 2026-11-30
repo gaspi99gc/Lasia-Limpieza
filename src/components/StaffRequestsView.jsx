@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { notify } from '@/lib/toast';
 import { getSessionUser } from '@/lib/session';
 import { useCatalog } from '@/lib/CatalogContext';
@@ -9,8 +10,21 @@ import SearchableSelect from '@/components/SearchableSelect';
 import { SEXOS, palabraPersonas } from '@/lib/sexo-solicitud';
 import { notaNueva } from '@/lib/nota-solicitud';
 // Días, personas al cubrir y PDF: lógica pura con tests (2026-11-27).
-import { DIAS, resumenDias, limpiarPersonas } from '@/lib/solicitud-personal';
+import { DIAS, resumenDias, limpiarPersonas, fechaPorDefecto } from '@/lib/solicitud-personal';
 import { descargarPdfSolicitudes } from '@/lib/pdf-solicitudes';
+// Pestaña "Ingresos del mes" (2026-11-30).
+import { diaArgentina, ingresosDelMes, moverMes, nombreMes, filasExcelIngresos, ESTADO_LEGAJO } from '@/lib/ingresos-solicitud';
+import { downloadWorkbook } from '@/lib/xlsx-download';
+
+const hoyAR = () => diaArgentina(new Date().toISOString());
+
+// Las tres pestañas. Las de vacaciones van aparte porque son de la temporada
+// (pedido del usuario, 2026-11-30). Ingresos lo ven RRHH y la jefa operativa.
+const PESTANAS = [
+    { key: 'solicitudes', label: 'Solicitudes' },
+    { key: 'vacaciones', label: 'Vacaciones' },
+    { key: 'ingresos', label: 'Ingresos', largo: ' del mes' },
+];
 
 // Para cubrir vacaciones: violeta, sin emoji (pedido del usuario). El rojo queda
 // para urgente.
@@ -137,14 +151,18 @@ export default function StaffRequestsView() {
     // para que el tablero de rotación las cuente como un solo pedido.
     const [grupoId, setGrupoId] = useState(null);
     // El cuadro "¿Quién entra al puesto?" al pasar una solicitud a Cubierta.
-    const [cubriendo, setCubriendo] = useState(null);   // { solicitud, personas: [{dni, nombre}] }
+    const [cubriendo, setCubriendo] = useState(null);   // { solicitud, personas: [{nombre, fecha_ingreso}] }
     const [bajandoPdf, setBajandoPdf] = useState(false);
+    const [pestana, setPestana] = useState('solicitudes');
+    const [mes, setMes] = useState(() => hoyAR().slice(0, 7));
 
     // RRHH gestiona el estado (ver + cambiar estado), pero NO crea/edita/borra.
     // El jefe operativo crea/edita/borra sus solicitudes, pero no cambia el estado.
     // Admin puede todo.
     const canManageEstado = role === 'rrhh' || role === 'admin';
     const canEdit = role === 'jefe_operativo' || role === 'admin';
+    const verIngresos = canManageEstado || role === 'jefe_operativo';
+    const pestanas = PESTANAS.filter(p => p.key !== 'ingresos' || verIngresos);
 
     useEffect(() => { setRole(getSessionUser()?.role || null); }, []);
 
@@ -163,17 +181,31 @@ export default function StaffRequestsView() {
 
     useEffect(() => { loadRequests(); }, []);
 
+    // Las de la pestaña: Solicitudes (las comunes) o Vacaciones.
+    const dePestana = useMemo(
+        () => requests.filter(r => (pestana === 'vacaciones') === !!r.por_vacaciones),
+        [requests, pestana]
+    );
+    // Cuántas hay en cada filtro de la pestaña. "Todas" son las abiertas.
+    const cuenta = useMemo(() => {
+        const c = { todos: 0, pendiente: 0, en_proceso: 0, cubierta: 0 };
+        dePestana.forEach(r => { if (r.estado !== 'cubierta') c.todos++; if (r.estado in c) c[r.estado]++; });
+        return c;
+    }, [dePestana]);
+    const abiertas = (vac) => requests.filter(r => !!r.por_vacaciones === vac && r.estado !== 'cubierta').length;
+    const ingresos = useMemo(() => ingresosDelMes(requests, mes), [requests, mes]);
+
     const filtered = useMemo(() => {
         // "Todas" muestra solo las activas (pendiente/en proceso); las cubiertas
         // salen de la pantalla principal y se consultan en el filtro "Cubierta".
-        if (filterEstado === 'todos') return requests.filter(r => r.estado !== 'cubierta');
-        // Las que se piden para cubrir vacaciones y siguen abiertas.
-        if (filterEstado === 'vacaciones') return requests.filter(r => r.por_vacaciones && r.estado !== 'cubierta');
-        return requests.filter(r => r.estado === filterEstado);
-    }, [requests, filterEstado]);
+        if (filterEstado === 'todos') return dePestana.filter(r => r.estado !== 'cubierta');
+        return dePestana.filter(r => r.estado === filterEstado);
+    }, [dePestana, filterEstado]);
 
+    // Al cambiar de pestaña, el filtro vuelve a "Todas".
+    useEffect(() => { setFilterEstado('todos'); }, [pestana]);
     // Al cambiar de filtro o tamaño de hoja, volvemos a la primera página.
-    useEffect(() => { setPage(1); }, [filterEstado, pageSize]);
+    useEffect(() => { setPage(1); }, [filterEstado, pageSize, pestana]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
     const currentPage = Math.min(page, totalPages);
@@ -184,7 +216,8 @@ export default function StaffRequestsView() {
 
     const serviceName = (r) => r.service_name || services.find(s => Number(s.id) === Number(r.service_id))?.name || '—';
 
-    const openNew = () => { setEditingId(null); setGrupoId(null); setForm(emptyForm()); setDiasSegundoAparte(false); setModalOpen(true); };
+    // Desde la pestaña Vacaciones, la nueva ya viene marcada para vacaciones.
+    const openNew = () => { setEditingId(null); setGrupoId(null); setForm({ ...emptyForm(), por_vacaciones: pestana === 'vacaciones' }); setDiasSegundoAparte(false); setModalOpen(true); };
     const openEdit = (r) => {
         setEditingId(r.id);
         // Si la solicitud tiene días propios para el segundo servicio, el bloque
@@ -250,7 +283,11 @@ export default function StaffRequestsView() {
                 notify.success('Solicitud creada. Cambiá lo que haga falta y guardá la siguiente.');
                 return;
             }
-            notify.success(editingId ? 'Solicitud actualizada' : 'Solicitud creada');
+            // Si quedó en la otra pestaña, se avisa dónde está: si no, parece
+            // que no se guardó.
+            const otraPestana = !!form.por_vacaciones !== (pestana === 'vacaciones');
+            const donde = otraPestana ? ` Está en la pestaña ${form.por_vacaciones ? 'Vacaciones' : 'Solicitudes'}.` : '';
+            notify.success(`${editingId ? 'Solicitud actualizada.' : 'Solicitud creada.'}${donde}`);
             closeModal();
         } catch {
             notify.error('Error de red al guardar.');
@@ -280,7 +317,9 @@ export default function StaffRequestsView() {
     const changeEstado = async (r, estado) => {
         if (estado === 'cubierta') {
             const pedidas = Math.max(1, Number(r.cantidad) || 1);
-            setCubriendo({ solicitud: r, personas: Array.from({ length: pedidas }, () => ({ dni: '', nombre: '' })) });
+            // El día que entra viene propuesto (la fecha pedida, si está cerca).
+            const dia = fechaPorDefecto(r.fecha_necesaria, hoyAR());
+            setCubriendo({ solicitud: r, personas: Array.from({ length: pedidas }, () => ({ nombre: '', fecha_ingreso: dia })) });
             return;
         }
         try {
@@ -324,7 +363,7 @@ export default function StaffRequestsView() {
     const bajarPdf = async () => {
         setBajandoPdf(true);
         try {
-            await descargarPdfSolicitudes(filtered, filterEstado);
+            await descargarPdfSolicitudes(filtered, filterEstado, pestana === 'vacaciones');
         } catch {
             notify.error('No se pudo armar el PDF.');
         } finally {
@@ -374,7 +413,7 @@ export default function StaffRequestsView() {
                     <div className="page-header-actions" style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                         {/* Para tenerlas en papel (RRHH, 2026-11-27): baja lo
                             que se está viendo con el filtro. */}
-                        {canManageEstado && (
+                        {canManageEstado && pestana !== 'ingresos' && (
                             <button className="btn btn-secondary" style={{ flex: '0 0 auto' }} onClick={bajarPdf} disabled={bajandoPdf || !filtered.length}>
                                 {bajandoPdf ? 'Armando…' : 'Descargar PDF'}
                             </button>
@@ -398,13 +437,36 @@ export default function StaffRequestsView() {
                 )}
             </header>
 
-            {/* Filtro por estado + selector de tamaño de hoja */}
-            <div className="card" style={{ padding: '0.9rem 1.25rem', marginBottom: '1.25rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
-                <button className={`btn ${filterEstado === 'todos' ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }} onClick={() => setFilterEstado('todos')}>Todas</button>
-                {ESTADOS.map(e => (
-                    <button key={e.key} className={`btn ${filterEstado === e.key ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }} onClick={() => setFilterEstado(e.key)}>{e.label}</button>
+            {/* Pestañas (2026-11-30): Solicitudes / Vacaciones / Ingresos del mes. */}
+            <div className="agenda-tabs sp-tabs" role="tablist">
+                {pestanas.map(p => (
+                    <button key={p.key} role="tab" aria-selected={pestana === p.key} onClick={() => setPestana(p.key)}>
+                        {p.label}{p.largo && <span className="sp-largo">{p.largo}</span>}
+                        <span className="sp-num">
+                            {p.key === 'ingresos' ? ingresos.length : abiertas(p.key === 'vacaciones')}
+                        </span>
+                    </button>
                 ))}
-                <button className={`btn ${filterEstado === 'vacaciones' ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }} onClick={() => setFilterEstado('vacaciones')}>Vacaciones</button>
+            </div>
+
+            {pestana === 'ingresos' ? (
+                <IngresosDelMes
+                    filas={ingresos}
+                    mes={mes}
+                    setMes={setMes}
+                    loading={loading}
+                    puedeDarAlta={canManageEstado}
+                />
+            ) : (<>
+            {/* Filtro por estado, chico, con cuántas hay en cada uno + tamaño de hoja */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+                <div className="sp-filtro" role="group" aria-label="Filtrar por estado">
+                    {[{ key: 'todos', label: 'Todas' }, ...ESTADOS].map(e => (
+                        <button key={e.key} type="button" aria-pressed={filterEstado === e.key} onClick={() => setFilterEstado(e.key)}>
+                            {e.label}<span className="sp-num">{cuenta[e.key]}</span>
+                        </button>
+                    ))}
+                </div>
                 {filtered.length > 0 && (
                     <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                         <span>Mostrar</span>
@@ -423,7 +485,7 @@ export default function StaffRequestsView() {
 
             <div className="card" style={{ padding: 0 }}>
                 <div className="table-container">
-                    <table className="table mobile-cards-table">
+                    <table className="table mobile-cards-table sp-tabla">
                         <thead>
                             <tr>
                                 {/* Ancho mínimo: con el estado entero, el servicio quedaba en tres renglones. */}
@@ -442,15 +504,9 @@ export default function StaffRequestsView() {
                                 // Una urgente sin cubrir tiene que saltar a la vista
                                 // sin que haya que leer la columna de urgencia.
                                 const urgentePendiente = r.urgencia === 'urgente' && r.estado !== 'cubierta';
-                                // Para cubrir vacaciones: fondo violeta suave y raya
-                                // violeta, salvo que sea urgente (la raya queda roja).
-                                const vacaciones = r.por_vacaciones && r.estado !== 'cubierta';
-                                const filaStyle = {
-                                    ...(vacaciones && { background: `color-mix(in srgb, ${VIOLETA.borde} 6%, transparent)` }),
-                                    ...(urgentePendiente
-                                        ? { boxShadow: 'inset 3px 0 0 var(--error)' }
-                                        : vacaciones && { boxShadow: `inset 3px 0 0 ${VIOLETA.borde}` }),
-                                };
+                                // Las de vacaciones ya tienen su pestaña: no hace
+                                // falta pintarlas de violeta (2026-11-30).
+                                const filaStyle = urgentePendiente ? { boxShadow: 'inset 3px 0 0 var(--error)' } : undefined;
                                 return (
                                     <tr key={r.id} style={filaStyle}>
                                         <td data-label="Servicio" style={{ fontWeight: 600 }}>
@@ -496,8 +552,11 @@ export default function StaffRequestsView() {
                                                         Nota nueva
                                                     </button>
                                                 )}
-                                                {r.por_vacaciones && <EtiquetaVacaciones />}
                                             </div>
+                                            {/* Dirección, supervisor y encargado a la vista
+                                                (pedido del usuario, 2026-11-30): antes había
+                                                que abrir el detalle para verlos. */}
+                                            <DatosServicio r={r} />
                                             {/* El segundo servicio va acá arriba y no en las
                                                 notas: cambia a quién se busca, porque la misma
                                                 persona tiene que poder cubrir los dos. */}
@@ -605,13 +664,17 @@ export default function StaffRequestsView() {
                             })}
                             {!loading && filtered.length === 0 && (
                                 <tr>
-                                    <td colSpan={canEdit ? 7 : 6} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
-                                        {filterEstado === 'todos' ? 'No hay solicitudes de personal todavía.' : 'No hay solicitudes en este estado.'}
+                                    <td colSpan={canEdit ? 7 : 6} className="mobile-hide-label" style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
+                                        {filterEstado !== 'todos'
+                                            ? 'No hay solicitudes en este estado.'
+                                            : pestana === 'vacaciones'
+                                                ? 'No hay solicitudes abiertas para cubrir vacaciones.'
+                                                : 'No hay solicitudes abiertas.'}
                                     </td>
                                 </tr>
                             )}
                             {loading && (
-                                <tr><td colSpan={canEdit ? 7 : 6} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>Cargando…</td></tr>
+                                <tr><td colSpan={canEdit ? 7 : 6} className="mobile-hide-label" style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>Cargando…</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -646,6 +709,7 @@ export default function StaffRequestsView() {
                     </button>
                 </div>
             )}
+            </>)}
 
             {modalOpen && (
                 <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
@@ -1050,29 +1114,37 @@ export default function StaffRequestsView() {
                             {cubriendo.personas.length === 1 ? '¿Quién entra al puesto?' : '¿Quiénes entran al puesto?'}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                            {cubriendo.personas.map((p, i) => (
-                                <div key={i} className="cubierta-fila" style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 150px) 1fr', gap: '0.75rem' }}>
-                                    {['dni', 'nombre'].map((campo) => (
-                                        <label key={campo} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', ...fieldLabel }}>
-                                            {campo === 'dni' ? 'DNI' : 'Nombre completo'}
-                                            {cubriendo.personas.length > 1 && campo === 'dni' ? ` (${i + 1})` : ''}
+                            {/* Solo el nombre y el día que entra al servicio: el
+                                DNI no se pide (2026-11-30), el legajo se engancha
+                                después. */}
+                            {cubriendo.personas.map((p, i) => {
+                                const cambiar = (campo, v) => setCubriendo(c => ({ ...c, personas: c.personas.map((x, j) => (j === i ? { ...x, [campo]: v } : x)) }));
+                                return (
+                                    <div key={i} className="cubierta-fila">
+                                        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', ...fieldLabel }}>
+                                            {cubriendo.personas.length > 1 ? `Apellido y nombre (${i + 1})` : 'Apellido y nombre'}
                                             <input
                                                 type="text"
                                                 className="card"
-                                                inputMode={campo === 'dni' ? 'numeric' : undefined}
-                                                autoFocus={i === 0 && campo === 'dni'}
-                                                placeholder={campo === 'dni' ? 'Sin puntos' : 'Apellido y nombre'}
+                                                autoFocus={i === 0}
                                                 style={{ margin: 0, fontWeight: 'normal', width: '100%' }}
-                                                value={p[campo]}
-                                                onChange={(e) => {
-                                                    const v = e.target.value;
-                                                    setCubriendo(c => ({ ...c, personas: c.personas.map((x, j) => (j === i ? { ...x, [campo]: v } : x)) }));
-                                                }}
+                                                value={p.nombre}
+                                                onChange={(e) => cambiar('nombre', e.target.value)}
                                             />
                                         </label>
-                                    ))}
-                                </div>
-                            ))}
+                                        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', ...fieldLabel }}>
+                                            Entra al servicio el
+                                            <input
+                                                type="date"
+                                                className="card"
+                                                style={{ margin: 0, fontWeight: 'normal', width: '100%' }}
+                                                value={p.fecha_ingreso}
+                                                onChange={(e) => cambiar('fecha_ingreso', e.target.value)}
+                                            />
+                                        </label>
+                                    </div>
+                                );
+                            })}
                         </div>
                         <div className="config-modal-actions" style={{ marginTop: '1.4rem' }}>
                             <button className="btn btn-secondary" onClick={() => setCubriendo(null)} disabled={saving}>Cancelar</button>
@@ -1102,17 +1174,176 @@ function EtiquetaVacaciones() {
     );
 }
 
-// Quién entró al puesto, debajo de "Cubierta" y en el detalle.
+// Quién entró al puesto, debajo de "Cubierta" y en el detalle. Las de antes del
+// 2026-11-30 tienen DNI; las nuevas, el día que entra.
 function PersonasTomadas({ personas }) {
     if (!Array.isArray(personas) || !personas.length) return null;
     return (
         <div style={{ marginTop: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            {personas.map((p) => (
-                <div key={`${p.dni}-${p.nombre}`}>
+            {personas.map((p, i) => (
+                <div key={i}>
                     <div style={{ fontSize: '0.8rem', fontWeight: 700 }}>{p.nombre}</div>
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>DNI {p.dni}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        {[p.fecha_ingreso && `Entra el ${ddmm(p.fecha_ingreso)}`, p.dni && `DNI ${p.dni}`].filter(Boolean).join(' · ')}
+                    </div>
                 </div>
             ))}
         </div>
+    );
+}
+
+const ddmm = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
+
+// Dirección, supervisor y encargado, debajo del nombre del servicio.
+function DatosServicio({ r }) {
+    const quienes = [
+        r.supervisor && ['Supervisor', r.supervisor],
+        r.encargado_nombre && ['Encargado', r.encargado_nombre],
+    ].filter(Boolean);
+    if (!r.address && !quienes.length) return null;
+    return (
+        <div style={{ fontWeight: 400, fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.2rem', lineHeight: 1.45 }}>
+            {r.address && <div>{r.address}</div>}
+            {quienes.length > 0 && (
+                <div>
+                    {quienes.map(([que, quien], i) => (
+                        <span key={que}>
+                            {i > 0 && ' · '}
+                            {que}: <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>{quien}</span>
+                        </span>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// "Ingresos del mes": una fila por persona que entra, con su legajo.
+const LEGAJO_COLOR = {
+    activo: { bg: '#DCFCE7', fg: '#166534' },
+    baja: { bg: '#FEE2E2', fg: '#991B1B' },
+    falta: { bg: '#FEF3C7', fg: '#92400E' },
+};
+const enlaceStyle = {
+    background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit',
+    fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-primary)',
+    textDecoration: 'underline', textUnderlineOffset: '3px',
+};
+
+function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta }) {
+    const router = useRouter();
+    const [bajando, setBajando] = useState(false);
+    const cuantos = (estado) => filas.filter(f => f.legajo.estado === estado).length;
+    const resumen = [
+        `${filas.length} ${filas.length === 1 ? 'persona entra' : 'personas entran'}`,
+        `${cuantos('activo')} con legajo`,
+        `${cuantos('falta')} falta el alta`,
+        cuantos('baja') ? `${cuantos('baja')} ya se ${cuantos('baja') === 1 ? 'fue' : 'fueron'}` : null,
+    ].filter(Boolean).join(' · ');
+
+    const bajarExcel = async () => {
+        setBajando(true);
+        try {
+            const XLSX = await import('xlsx');
+            const ws = XLSX.utils.json_to_sheet(filasExcelIngresos(filas));
+            ws['!cols'] = [10, 30, 11, 34, 11, 24, 11, 11, 8, 16].map(width => ({ width }));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Ingresos');
+            downloadWorkbook(XLSX, wb, `Ingresos ${nombreMes(mes)}.xlsx`);
+        } catch {
+            notify.error('No se pudo armar el Excel.');
+        } finally {
+            setBajando(false);
+        }
+    };
+
+    return (
+        <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <button className="btn btn-secondary" style={{ padding: '0.25rem 0.65rem', fontSize: '0.95rem', lineHeight: 1.2 }} onClick={() => setMes(m => moverMes(m, -1))} aria-label="Mes anterior">‹</button>
+                    <strong style={{ minWidth: '9.5rem', textAlign: 'center', fontSize: '0.98rem' }}>{nombreMes(mes)}</strong>
+                    <button className="btn btn-secondary" style={{ padding: '0.25rem 0.65rem', fontSize: '0.95rem', lineHeight: 1.2 }} onClick={() => setMes(m => moverMes(m, 1))} aria-label="Mes siguiente">›</button>
+                </div>
+                {!loading && filas.length > 0 && <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{resumen}</span>}
+                <button className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={bajarExcel} disabled={bajando || !filas.length}>
+                    {bajando ? 'Armando…' : 'Descargar Excel'}
+                </button>
+            </div>
+
+            <div className="card" style={{ padding: 0 }}>
+                <div className="table-container">
+                    <table className="table mobile-cards-table sp-tabla">
+                        <thead>
+                            <tr>
+                                <th style={{ width: '5rem' }}>Entra</th>
+                                <th style={{ width: '15rem' }}>Persona</th>
+                                <th>Servicio</th>
+                                <th style={{ width: '10rem' }}>Pedido</th>
+                                <th style={{ width: '11rem' }}>Legajo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filas.map(f => {
+                                const s = f.solicitud;
+                                const color = LEGAJO_COLOR[f.legajo.estado];
+                                const jornada = [JORNADA_CORTO[s.tipo_jornada], horarioTexto(s)].filter(Boolean).join(' · ');
+                                const vac = s.por_vacaciones;
+                                return (
+                                    <tr key={f.key} style={vac ? { background: `color-mix(in srgb, ${VIOLETA.borde} 6%, transparent)`, boxShadow: `inset 3px 0 0 ${VIOLETA.borde}` } : undefined}>
+                                        <td data-label="Entra" style={{ fontWeight: 700 }}>{ddmm(f.dia)}</td>
+                                        <td data-label="Persona">
+                                            <div style={{ fontWeight: 700 }}>{f.nombre}</div>
+                                            {f.dni && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>DNI {f.dni}</div>}
+                                        </td>
+                                        <td data-label="Servicio">
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontWeight: 600 }}>
+                                                {s.service_name || '—'}
+                                                {vac && <EtiquetaVacaciones />}
+                                            </div>
+                                            {jornada && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{jornada}</div>}
+                                        </td>
+                                        <td data-label="Pedido">
+                                            {f.pedida && <div style={{ whiteSpace: 'nowrap' }}>Pedida el {ddmm(f.pedida)}</div>}
+                                            {f.demora != null && (
+                                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                                    {f.demora === 0 ? 'Se cubrió el mismo día' : `Se cubrió en ${f.demora} ${f.demora === 1 ? 'día' : 'días'}`}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td data-label="Legajo">
+                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.3rem' }}>
+                                                <span className="badge" style={{ background: color.bg, color: color.fg, whiteSpace: 'nowrap' }}>
+                                                    {ESTADO_LEGAJO[f.legajo.estado]}
+                                                </span>
+                                                {f.legajo.id ? (
+                                                    <button type="button" style={enlaceStyle} onClick={() => router.push(`/rrhh?tab=personal&emp=${f.legajo.id}`)}>
+                                                        Ver legajo {f.legajo.legajo}
+                                                    </button>
+                                                ) : puedeDarAlta && (
+                                                    <button type="button" style={enlaceStyle} onClick={() => router.push('/alta-personal')}>
+                                                        Dar de alta
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                            {!loading && filas.length === 0 && (
+                                <tr>
+                                    <td colSpan={5} className="mobile-hide-label" style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
+                                        Nadie entra en {nombreMes(mes).toLowerCase()} todavía. Se suma acá cuando RRHH marca una solicitud como cubierta.
+                                    </td>
+                                </tr>
+                            )}
+                            {loading && (
+                                <tr><td colSpan={5} className="mobile-hide-label" style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>Cargando…</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </>
     );
 }

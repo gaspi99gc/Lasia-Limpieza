@@ -59,9 +59,10 @@ export async function PUT(req, { params }) {
             cubierta_at = null;
         }
 
-        // Quién entró al puesto. Para pasar a Cubierta hace falta el DNI y el
-        // nombre de cada persona pedida (los pide el cuadro de la pantalla). Si
-        // ya estaba cubierta, solo se tocan si vienen. Al reabrir se borran.
+        // Quién entró al puesto. Para pasar a Cubierta hace falta el nombre y
+        // el día que entra cada persona pedida (los pide el cuadro de la
+        // pantalla; el DNI ya no, 2026-11-30). Si ya estaba cubierta, solo se
+        // tocan si vienen. Al reabrir se borran.
         let personas = {};
         if (estado === 'cubierta') {
             const pasaAhora = current?.estado !== 'cubierta';
