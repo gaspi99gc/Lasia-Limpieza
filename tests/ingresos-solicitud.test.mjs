@@ -132,6 +132,7 @@ test('filasExcelIngresos: lo mismo que la pantalla, en columnas', () => {
         Persona: 'PEREZ JUANA',
         DNI: '',
         Servicio: 'DENO',
+        Para: '',
         Vacaciones: 'Sí',
         Jornada: 'Completa · 06:00 a 14:00',
         Pedida: '24/11/2026',
@@ -139,4 +140,13 @@ test('filasExcelIngresos: lo mismo que la pantalla, en columnas', () => {
         Legajo: 1700,
         'Estado del legajo': 'Baja',
     }]);
+});
+
+test('filasExcelIngresos: la columna Para dice de qué bandeja es la solicitud', () => {
+    const nombres = { principal: 'Equipo A', segunda: 'Equipo B' };
+    const filas = ingresosDelMes([
+        SOL({ id: 1, bandeja: 'segunda', personas_tomadas: [{ nombre: 'PEREZ JUANA', fecha_ingreso: '2026-12-01' }] }),
+        SOL({ id: 2, personas_tomadas: [{ nombre: 'SOSA ANA', fecha_ingreso: '2026-12-02' }] }),
+    ], '2026-12');
+    assert.deepEqual(filasExcelIngresos(filas, nombres).map(f => f.Para), ['Equipo B', 'Equipo A']);
 });
