@@ -5,7 +5,7 @@ import { cleanDias } from '@/app/api/staff-requests/route';
 import { limpiarSexo } from '@/lib/sexo-solicitud';
 import { notaCambio } from '@/lib/nota-solicitud';
 import { limpiarGrupo, limpiarPersonas, conservarEnganches } from '@/lib/solicitud-personal';
-import { denyUnlessRole } from '@/lib/apiAuth';
+import { limpiarBandeja, puedeMarcarNota } from '@/lib/bandejas-solicitud';
 import { getSessionFromRequest } from '@/lib/authCookie';
 import { quienEs } from '@/lib/nomina-documentacion-server';
 
@@ -108,6 +108,9 @@ export async function PUT(req, { params }) {
             ...(body.encargado_nombre !== undefined && { encargado_nombre: cleanText(body.encargado_nombre) }),
             ...(body.por_vacaciones !== undefined && { por_vacaciones: body.por_vacaciones === true }),
             ...(body.grupo_id !== undefined && { grupo_id: limpiarGrupo(body.grupo_id) }),
+            // Bandeja de RRHH (2026-12-01): solo si viene, así una pantalla vieja
+            // no la devuelve a la principal.
+            ...(body.bandeja !== undefined && { bandeja: limpiarBandeja(body.bandeja) }),
             ...personas,
         };
 
@@ -132,15 +135,26 @@ export async function PUT(req, { params }) {
     }
 }
 
-// RRHH abrió la nota: deja de ser "Nota nueva". Solo cuenta RRHH, que es para
-// quien está la etiqueta: si la abre admin, a RRHH le sigue apareciendo. Guarda
-// solo la primera vez, para que quede quién la leyó primero.
+// Abrieron la nota: deja de ser "Nota nueva". Desde 2026-12-01 solo cuenta
+// alguien de la bandeja de RRHH a la que va la solicitud (ver
+// src/lib/bandejas-solicitud.js): si la abre otro, a los de la bandeja les
+// sigue apareciendo. Guarda solo la primera vez, para que quede quién la leyó
+// primero.
 export async function PATCH(req, { params }) {
-    const denied = await denyUnlessRole(req, ['rrhh']);
-    if (denied) return denied;
+    const session = await getSessionFromRequest(req);
+    if (!session) return Response.json({ error: 'No autenticado' }, { status: 401 });
     try {
         const { id } = await params;
-        const session = await getSessionFromRequest(req);
+        const [{ data: row, error: e1 }, { data: filas, error: e2 }] = await Promise.all([
+            supabase.from('staff_requests').select('bandeja').eq('id', id).maybeSingle(),
+            supabase.from('staff_request_bandejas').select('clave, nombre, miembros'),
+        ]);
+        if (e1) throw e1;
+        if (!row) return Response.json({ error: 'La solicitud no existe.' }, { status: 404 });
+        // Sin la tabla de bandejas nadie es miembro: la nota no se marca.
+        if (e2 || !puedeMarcarNota(filas, row, session.appUserId)) {
+            return Response.json({ error: 'La nota es para la otra bandeja.' }, { status: 403 });
+        }
         const { data, error } = await supabase
             .from('staff_requests')
             .update({ nota_vista_at: new Date().toISOString(), nota_vista_por: await quienEs(session) })

@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/db';
 import { limpiarSexo } from '@/lib/sexo-solicitud';
 import { limpiarGrupo } from '@/lib/solicitud-personal';
+import { limpiarBandeja } from '@/lib/bandejas-solicitud';
 import { datosServicios, conLegajos } from '@/lib/solicitud-personal-server';
 
 export const ESTADOS = ['pendiente', 'en_proceso', 'cubierta'];
@@ -114,6 +115,8 @@ export async function POST(req) {
             // encargado del servicio cambia seguido.
             encargado_nombre: cleanText(body.encargado_nombre),
             por_vacaciones: body.por_vacaciones === true,
+            // A qué bandeja de RRHH va (2026-12-01). Si no viene, a la principal.
+            bandeja: limpiarBandeja(body.bandeja),
             // Mismo pedido cargado con "Guardar y cargar otra igual".
             grupo_id: limpiarGrupo(body.grupo_id),
             fecha_necesaria: cleanDate(body.fecha_necesaria),
