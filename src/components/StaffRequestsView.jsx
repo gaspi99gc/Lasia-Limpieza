@@ -8,7 +8,9 @@ import { useCatalog } from '@/lib/CatalogContext';
 import { formatArgentinaDate, formatArgentinaDateTime } from '@/lib/datetime';
 import SearchableSelect from '@/components/SearchableSelect';
 import { SEXOS, palabraPersonas } from '@/lib/sexo-solicitud';
-import { notaNueva } from '@/lib/nota-solicitud';
+// Dos bandejas de RRHH (2026-12-01): a cuál va cada solicitud, su pestaña y a
+// quién le sale "Nota nueva".
+import { armarBandejas, bandejaDe, dePestana, pestanaDe, notaNuevaPara } from '@/lib/bandejas-solicitud';
 // Días, personas al cubrir y PDF: lógica pura con tests (2026-11-27).
 import { DIAS, resumenDias, limpiarPersonas, fechaPorDefecto } from '@/lib/solicitud-personal';
 import { descargarPdfSolicitudes } from '@/lib/pdf-solicitudes';
@@ -18,11 +20,14 @@ import { downloadWorkbook } from '@/lib/xlsx-download';
 
 const hoyAR = () => diaArgentina(new Date().toISOString());
 
-// Las tres pestañas. Las de vacaciones van aparte porque son de la temporada
-// (pedido del usuario, 2026-11-30). Ingresos lo ven RRHH y la jefa operativa.
+// Las pestañas. Las de vacaciones van aparte porque son de la temporada
+// (pedido del usuario, 2026-11-30). Solicitudes y Vacaciones son de la bandeja
+// principal de RRHH; la segunda bandeja tiene su pestaña, con el nombre que
+// sale de la base (2026-12-01). Ingresos lo ven RRHH y la jefa operativa.
 const PESTANAS = [
     { key: 'solicitudes', label: 'Solicitudes' },
     { key: 'vacaciones', label: 'Vacaciones' },
+    { key: 'segunda', label: null },
     { key: 'ingresos', label: 'Ingresos', largo: ' del mes' },
 ];
 
@@ -74,6 +79,8 @@ const emptyForm = () => ({
     // 2026-11-27: quién recibe a la persona (solo en la solicitud) y si es para
     // cubrir vacaciones.
     encargado_nombre: '', por_vacaciones: false,
+    // A qué bandeja de RRHH va (2026-12-01). Arranca en la principal.
+    bandeja: 'principal',
 });
 
 // Los siete botones de días. Se usan para el servicio principal y para el
@@ -162,9 +169,22 @@ export default function StaffRequestsView() {
     const canManageEstado = role === 'rrhh' || role === 'admin';
     const canEdit = role === 'jefe_operativo' || role === 'admin';
     const verIngresos = canManageEstado || role === 'jefe_operativo';
-    const pestanas = PESTANAS.filter(p => p.key !== 'ingresos' || verIngresos);
+
+    // Nombres de las dos bandejas y de cuál es quien mira. Mientras carga (o si
+    // falla) quedan los nombres de respaldo y no es de ninguna.
+    const [bandejas, setBandejas] = useState(() => armarBandejas([], null));
+    const nombres = useMemo(() => Object.fromEntries(bandejas.bandejas.map(b => [b.clave, b.nombre])), [bandejas]);
+    const pestanas = PESTANAS
+        .filter(p => p.key !== 'ingresos' || verIngresos)
+        .map(p => (p.key === 'segunda' ? { ...p, label: nombres.segunda } : p));
 
     useEffect(() => { setRole(getSessionUser()?.role || null); }, []);
+    useEffect(() => {
+        fetch('/api/staff-requests/bandejas')
+            .then(res => (res.ok ? res.json() : null))
+            .then(data => { if (data?.bandejas) setBandejas(data); })
+            .catch(() => { /* quedan los nombres de respaldo */ });
+    }, []);
 
     const loadRequests = async () => {
         setLoading(true);
@@ -181,26 +201,23 @@ export default function StaffRequestsView() {
 
     useEffect(() => { loadRequests(); }, []);
 
-    // Las de la pestaña: Solicitudes (las comunes) o Vacaciones.
-    const dePestana = useMemo(
-        () => requests.filter(r => (pestana === 'vacaciones') === !!r.por_vacaciones),
-        [requests, pestana]
-    );
+    // Las de la pestaña: Solicitudes (las comunes), Vacaciones o la segunda bandeja.
+    const enPestana = useMemo(() => dePestana(requests, pestana), [requests, pestana]);
     // Cuántas hay en cada filtro de la pestaña. "Todas" son las abiertas.
     const cuenta = useMemo(() => {
         const c = { todos: 0, pendiente: 0, en_proceso: 0, cubierta: 0 };
-        dePestana.forEach(r => { if (r.estado !== 'cubierta') c.todos++; if (r.estado in c) c[r.estado]++; });
+        enPestana.forEach(r => { if (r.estado !== 'cubierta') c.todos++; if (r.estado in c) c[r.estado]++; });
         return c;
-    }, [dePestana]);
-    const abiertas = (vac) => requests.filter(r => !!r.por_vacaciones === vac && r.estado !== 'cubierta').length;
+    }, [enPestana]);
+    const abiertas = (key) => dePestana(requests, key).filter(r => r.estado !== 'cubierta').length;
     const ingresos = useMemo(() => ingresosDelMes(requests, mes), [requests, mes]);
 
     const filtered = useMemo(() => {
         // "Todas" muestra solo las activas (pendiente/en proceso); las cubiertas
         // salen de la pantalla principal y se consultan en el filtro "Cubierta".
-        if (filterEstado === 'todos') return dePestana.filter(r => r.estado !== 'cubierta');
-        return dePestana.filter(r => r.estado === filterEstado);
-    }, [dePestana, filterEstado]);
+        if (filterEstado === 'todos') return enPestana.filter(r => r.estado !== 'cubierta');
+        return enPestana.filter(r => r.estado === filterEstado);
+    }, [enPestana, filterEstado]);
 
     // Al cambiar de pestaña, el filtro vuelve a "Todas".
     useEffect(() => { setFilterEstado('todos'); }, [pestana]);
@@ -216,8 +233,13 @@ export default function StaffRequestsView() {
 
     const serviceName = (r) => r.service_name || services.find(s => Number(s.id) === Number(r.service_id))?.name || '—';
 
-    // Desde la pestaña Vacaciones, la nueva ya viene marcada para vacaciones.
-    const openNew = () => { setEditingId(null); setGrupoId(null); setForm({ ...emptyForm(), por_vacaciones: pestana === 'vacaciones' }); setDiasSegundoAparte(false); setModalOpen(true); };
+    // Desde la pestaña Vacaciones, la nueva ya viene marcada para vacaciones; y
+    // desde la de la segunda bandeja, para la segunda.
+    const openNew = () => {
+        setEditingId(null); setGrupoId(null);
+        setForm({ ...emptyForm(), por_vacaciones: pestana === 'vacaciones', bandeja: pestana === 'segunda' ? 'segunda' : 'principal' });
+        setDiasSegundoAparte(false); setModalOpen(true);
+    };
     const openEdit = (r) => {
         setEditingId(r.id);
         // Si la solicitud tiene días propios para el segundo servicio, el bloque
@@ -242,6 +264,7 @@ export default function StaffRequestsView() {
             estado: r.estado || 'pendiente',
             encargado_nombre: r.encargado_nombre || '',
             por_vacaciones: !!r.por_vacaciones,
+            bandeja: bandejaDe(r),
         });
         setModalOpen(true);
     };
@@ -285,8 +308,8 @@ export default function StaffRequestsView() {
             }
             // Si quedó en la otra pestaña, se avisa dónde está: si no, parece
             // que no se guardó.
-            const otraPestana = !!form.por_vacaciones !== (pestana === 'vacaciones');
-            const donde = otraPestana ? ` Está en la pestaña ${form.por_vacaciones ? 'Vacaciones' : 'Solicitudes'}.` : '';
+            const destino = pestanaDe(form);
+            const donde = destino !== pestana ? ` Está en la pestaña ${pestanas.find(p => p.key === destino)?.label || ''}.` : '';
             notify.success(`${editingId ? 'Solicitud actualizada.' : 'Solicitud creada.'}${donde}`);
             closeModal();
         } catch {
@@ -363,7 +386,7 @@ export default function StaffRequestsView() {
     const bajarPdf = async () => {
         setBajandoPdf(true);
         try {
-            await descargarPdfSolicitudes(filtered, filterEstado, pestana === 'vacaciones');
+            await descargarPdfSolicitudes(filtered, filterEstado, pestana === 'vacaciones', pestana === 'segunda' ? nombres.segunda : '');
         } catch {
             notify.error('No se pudo armar el PDF.');
         } finally {
@@ -378,11 +401,11 @@ export default function StaffRequestsView() {
         changeEstado(r, 'pendiente');
     };
 
-    // Abrir la nota. Si la abre RRHH, deja de ser "Nota nueva" (admin la ve
-    // marcada igual, pero abrirla no se la saca a RRHH).
+    // Abrir la nota. Si la abre alguien de la bandeja a la que va, deja de ser
+    // "Nota nueva" (2026-12-01; antes contaba cualquiera de RRHH).
     const abrirNota = async (r) => {
         setNotesDetail(r);
-        if (role !== 'rrhh' || !notaNueva(r)) return;
+        if (!notaNuevaPara(r, bandejas.mia)) return;
         try {
             const res = await fetch(`/api/staff-requests/${r.id}`, { method: 'PATCH' });
             const data = await res.json().catch(() => ({}));
@@ -443,7 +466,7 @@ export default function StaffRequestsView() {
                     <button key={p.key} role="tab" aria-selected={pestana === p.key} onClick={() => setPestana(p.key)}>
                         {p.label}{p.largo && <span className="sp-largo">{p.largo}</span>}
                         <span className="sp-num">
-                            {p.key === 'ingresos' ? ingresos.length : abiertas(p.key === 'vacaciones')}
+                            {p.key === 'ingresos' ? ingresos.length : abiertas(p.key)}
                         </span>
                     </button>
                 ))}
@@ -456,6 +479,7 @@ export default function StaffRequestsView() {
                     setMes={setMes}
                     loading={loading}
                     puedeDarAlta={canManageEstado}
+                    nombres={nombres}
                 />
             ) : (<>
             {/* Filtro por estado, chico, con cuántas hay en cada uno + tamaño de hoja */}
@@ -525,6 +549,9 @@ export default function StaffRequestsView() {
                                                 >
                                                     {serviceName(r)}
                                                 </button>
+                                                {/* La segunda bandeja junta las comunes y las
+                                                    de vacaciones: estas se marcan. */}
+                                                {pestana === 'segunda' && r.por_vacaciones && <EtiquetaVacaciones />}
                                                 {(r.motivo || r.notas) && (
                                                     <button
                                                         onClick={() => abrirNota(r)}
@@ -534,13 +561,14 @@ export default function StaffRequestsView() {
                                                         💬
                                                     </button>
                                                 )}
-                                                {/* "Nota nueva" (2026-11-27): hasta que RRHH la
-                                                    abre. El 💬 solo se veía poco. */}
-                                                {canManageEstado && notaNueva(r) && (
+                                                {/* "Nota nueva" (2026-11-27): hasta que la abre
+                                                    alguien de la bandeja a la que va (2026-12-01).
+                                                    El 💬 solo se veía poco. */}
+                                                {notaNuevaPara(r, bandejas.mia) && (
                                                     <button
                                                         type="button"
                                                         onClick={() => abrirNota(r)}
-                                                        title="La jefa operativa dejó una nota que RRHH todavía no abrió"
+                                                        title="La jefa operativa dejó una nota que todavía no abrieron"
                                                         style={{
                                                             display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
                                                             background: 'var(--color-primary)', color: '#fff', border: 'none',
@@ -669,7 +697,9 @@ export default function StaffRequestsView() {
                                             ? 'No hay solicitudes en este estado.'
                                             : pestana === 'vacaciones'
                                                 ? 'No hay solicitudes abiertas para cubrir vacaciones.'
-                                                : 'No hay solicitudes abiertas.'}
+                                                : pestana === 'segunda'
+                                                    ? `No hay solicitudes abiertas de ${nombres.segunda}.`
+                                                    : 'No hay solicitudes abiertas.'}
                                     </td>
                                 </tr>
                             )}
@@ -716,7 +746,36 @@ export default function StaffRequestsView() {
                     <div className="modal-content" onMouseDown={(e) => e.stopPropagation()} style={{ maxWidth: '560px' }}>
                         <h2 style={{ margin: 0 }}>{editingId ? 'Editar solicitud' : 'Nueva solicitud de personal'}</h2>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', marginTop: '1rem' }}>
+                        {/* Para quién de RRHH es (2026-12-01): reparten los pedidos
+                            entre dos bandejas. Mismos botones que Sexo. */}
+                        <div style={{ marginTop: '1rem' }}>
+                            <div style={{ ...fieldLabel, marginBottom: '0.35rem' }}>Para</div>
+                            <div role="radiogroup" aria-label="Para" style={{ display: 'flex', gap: '0.4rem' }}>
+                                {bandejas.bandejas.map((b) => {
+                                    const activo = form.bandeja === b.clave;
+                                    return (
+                                        <button
+                                            key={b.clave}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={activo}
+                                            onClick={() => setForm(f => ({ ...f, bandeja: b.clave }))}
+                                            style={{
+                                                flex: '1 1 0', padding: '0.5rem 0.4rem', borderRadius: '8px',
+                                                cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem',
+                                                border: `1px solid ${activo ? 'var(--color-primary)' : 'var(--border-color)'}`,
+                                                background: activo ? 'var(--color-primary)' : 'var(--color-surface)',
+                                                color: activo ? '#fff' : 'var(--text-main)',
+                                            }}
+                                        >
+                                            {b.nombre}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', marginTop: '0.75rem' }}>
                             <label style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', ...fieldLabel }}>
                                 Servicio
                                 <SearchableSelect
@@ -1176,6 +1235,22 @@ function EtiquetaVacaciones() {
     );
 }
 
+// En Ingresos del mes, las de la segunda bandeja de RRHH (2026-12-01). Neutra:
+// el violeta es de vacaciones, el rojo de urgente y el celeste de la nota.
+function EtiquetaBandeja({ nombre }) {
+    return (
+        <span
+            style={{
+                display: 'inline-flex', alignItems: 'center', borderRadius: '999px', padding: '0.1rem 0.55rem',
+                fontSize: '0.72rem', fontWeight: 600, lineHeight: 1.4, whiteSpace: 'nowrap',
+                background: 'var(--color-surface)', color: 'var(--text-muted)', border: '1px solid var(--border-color)',
+            }}
+        >
+            {nombre}
+        </span>
+    );
+}
+
 // Quién entró al puesto, debajo de "Cubierta" y en el detalle. Las de antes del
 // 2026-11-30 tienen DNI; las nuevas, el día que entra.
 function PersonasTomadas({ personas }) {
@@ -1232,7 +1307,7 @@ const enlaceStyle = {
     textDecoration: 'underline', textUnderlineOffset: '3px',
 };
 
-function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta }) {
+function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta, nombres }) {
     const router = useRouter();
     const [bajando, setBajando] = useState(false);
     const cuantos = (estado) => filas.filter(f => f.legajo.estado === estado).length;
@@ -1247,8 +1322,8 @@ function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta }) {
         setBajando(true);
         try {
             const XLSX = await import('xlsx');
-            const ws = XLSX.utils.json_to_sheet(filasExcelIngresos(filas));
-            ws['!cols'] = [10, 30, 11, 34, 11, 24, 11, 11, 8, 16].map(width => ({ width }));
+            const ws = XLSX.utils.json_to_sheet(filasExcelIngresos(filas, nombres));
+            ws['!cols'] = [10, 30, 11, 34, 16, 11, 24, 11, 11, 8, 16].map(width => ({ width }));
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Ingresos');
             downloadWorkbook(XLSX, wb, `Ingresos ${nombreMes(mes)}.xlsx`);
@@ -1302,6 +1377,7 @@ function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta }) {
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontWeight: 600 }}>
                                                 {s.service_name || '—'}
                                                 {vac && <EtiquetaVacaciones />}
+                                                {bandejaDe(s) === 'segunda' && <EtiquetaBandeja nombre={nombres.segunda} />}
                                             </div>
                                             {jornada && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{jornada}</div>}
                                         </td>
