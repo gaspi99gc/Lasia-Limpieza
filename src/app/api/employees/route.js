@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/db';
 import { dniFromCuil } from '@/lib/cuil';
+import { engancharIngreso } from '@/lib/solicitud-personal-server';
 
 export async function GET() {
     try {
@@ -91,7 +92,24 @@ export async function POST(req) {
 
         if (error) throw error;
 
-        return Response.json({ id: result.id, ...data, estado_empleado: 'Activo' }, { status: 201 });
+        // Si es alguien que tomó RRHH (lo eligió en Alta de Personal), queda
+        // enganchado a su solicitud. Si falla, el legajo ya está creado: se
+        // avisa y listo, no se deshace el alta.
+        let enganche = {};
+        const si = data.solicitud_ingreso;
+        const solicitudId = Number(si?.solicitud_id);
+        const idx = Number(si?.idx);
+        if (si && Number.isInteger(solicitudId) && solicitudId > 0 && Number.isInteger(idx) && idx >= 0) {
+            try {
+                const r = await engancharIngreso(supabase, solicitudId, idx, result.id);
+                enganche = r.error ? { enganche_error: r.error } : { enganche: 'ok' };
+            } catch (e) {
+                console.error('Error enganchando el ingreso con el legajo:', e);
+                enganche = { enganche_error: 'No se pudo guardar.' };
+            }
+        }
+
+        return Response.json({ id: result.id, ...data, estado_empleado: 'Activo', ...enganche }, { status: 201 });
     } catch (error) {
         console.error('Error creating employee:', error);
         return Response.json({ error: 'Failed to create employee' }, { status: 500 });

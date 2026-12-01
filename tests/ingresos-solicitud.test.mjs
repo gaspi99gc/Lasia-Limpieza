@@ -2,7 +2,43 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     diaArgentina, indiceLegajos, legajoDe, ingresosDelMes, moverMes, nombreMes, filasExcelIngresos,
+    ingresosSinAlta, partirNombre,
 } from '../src/lib/ingresos-solicitud.js';
+
+test('ingresosSinAlta: las que entran y no tienen legajo, de 60 días para acá', () => {
+    const sols = [
+        {
+            id: 31, estado: 'cubierta', service_id: 4, service_name: 'ADACHI', cubierta_at: '2026-11-30T15:00:00Z',
+            personas_tomadas: [
+                { nombre: 'SOSA FLORENCIA', fecha_ingreso: '2026-12-02', legajo_info: { estado: 'falta' } },
+                { nombre: 'YA TIENE', fecha_ingreso: '2026-12-01', legajo_info: { estado: 'activo', id: 9, legajo: 1 } },
+                { nombre: 'GALVAN MARICEL', fecha_ingreso: '2026-12-01', legajo_info: { estado: 'falta' } },
+            ],
+        },
+        // Sin fecha de entrada (cubierta vieja): cuenta el día que se marcó cubierta.
+        { id: 20, estado: 'cubierta', service_id: 7, service_name: 'ZARA', cubierta_at: '2026-09-30T15:00:00Z', personas_tomadas: [{ nombre: 'MUY VIEJA', dni: '30111222', legajo_info: { estado: 'falta' } }] },
+        { id: 21, estado: 'cubierta', service_id: 7, service_name: 'ZARA', cubierta_at: '2026-10-02T15:00:00Z', personas_tomadas: [{ nombre: 'JUSTO 60', dni: '30111223', legajo_info: { estado: 'falta' } }] },
+        { id: 22, estado: 'en_proceso', service_id: 7, personas_tomadas: null },
+        // Sin legajo_info (falló el cruce): cuenta como que falta.
+        { id: 23, estado: 'cubierta', service_id: 8, service_name: 'DENO', cubierta_at: '2026-11-29T15:00:00Z', personas_tomadas: [{ nombre: 'SIN CRUCE', fecha_ingreso: '2026-11-29' }] },
+    ];
+    assert.deepEqual(ingresosSinAlta(sols, '2026-12-01').map((f) => [f.key, f.nombre, f.dia]), [
+        ['21-0', 'JUSTO 60', '2026-10-02'],
+        ['23-0', 'SIN CRUCE', '2026-11-29'],
+        ['31-2', 'GALVAN MARICEL', '2026-12-01'],
+        ['31-0', 'SOSA FLORENCIA', '2026-12-02'],
+    ]);
+    const [, , galvan] = ingresosSinAlta(sols, '2026-12-01');
+    assert.deepEqual(galvan, { key: '31-2', solicitud_id: 31, idx: 2, nombre: 'GALVAN MARICEL', dia: '2026-12-01', service_id: 4, service_name: 'ADACHI' });
+    assert.deepEqual(ingresosSinAlta(null, '2026-12-01'), []);
+});
+
+test('partirNombre: la primera palabra es el apellido, el resto el nombre', () => {
+    assert.deepEqual(partirNombre('GALVAN LOPEZ MARICEL'), { apellido: 'GALVAN', nombre: 'LOPEZ MARICEL' });
+    assert.deepEqual(partirNombre('  sosa   florencia '), { apellido: 'SOSA', nombre: 'FLORENCIA' });
+    assert.deepEqual(partirNombre('PEREZ'), { apellido: 'PEREZ', nombre: '' });
+    assert.deepEqual(partirNombre(null), { apellido: '', nombre: '' });
+});
 
 test('diaArgentina: el día en Argentina (UTC-3) de un timestamp', () => {
     // 23:30 del 30 en Argentina.

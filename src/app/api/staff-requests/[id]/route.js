@@ -4,7 +4,7 @@ import { supabase } from '@/lib/db';
 import { cleanDias } from '@/app/api/staff-requests/route';
 import { limpiarSexo } from '@/lib/sexo-solicitud';
 import { notaCambio } from '@/lib/nota-solicitud';
-import { limpiarGrupo, limpiarPersonas } from '@/lib/solicitud-personal';
+import { limpiarGrupo, limpiarPersonas, conservarEnganches } from '@/lib/solicitud-personal';
 import { denyUnlessRole } from '@/lib/apiAuth';
 import { getSessionFromRequest } from '@/lib/authCookie';
 import { quienEs } from '@/lib/nomina-documentacion-server';
@@ -46,7 +46,7 @@ export async function PUT(req, { params }) {
         // También la nota, para saber si cambió (ver "Nota nueva" más abajo).
         const { data: current } = await supabase
             .from('staff_requests')
-            .select('estado, cubierta_at, notas')
+            .select('estado, cubierta_at, notas, personas_tomadas')
             .eq('id', id)
             .single();
 
@@ -69,7 +69,9 @@ export async function PUT(req, { params }) {
             if (pasaAhora || Array.isArray(body.personas_tomadas)) {
                 const r = limpiarPersonas(body.personas_tomadas, toPosInt(body.cantidad));
                 if (r.error) return Response.json({ error: r.error }, { status: 400 });
-                personas = { personas_tomadas: r.personas };
+                // Una pantalla abierta desde antes del alta no trae el legajo
+                // enganchado: no se pierde.
+                personas = { personas_tomadas: pasaAhora ? r.personas : conservarEnganches(r.personas, current?.personas_tomadas) };
             }
         } else {
             personas = { personas_tomadas: null };

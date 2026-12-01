@@ -63,9 +63,36 @@ export function limpiarPersonas(lista, cantidad) {
             if (dni.length < 7 || dni.length > 8) return { error: 'El DNI tiene que tener 7 u 8 números.' };
             persona.dni = dni;
         }
+        // El legajo enganchado al dar el alta (2026-12-01). El selector de
+        // estado manda la fila entera: sin esto, editar una cubierta lo borraba.
+        const empId = Number(p?.employee_id);
+        if (Number.isInteger(empId) && empId > 0) persona.employee_id = empId;
         personas.push(persona);
     }
     return { personas };
+}
+
+// Al editar una cubierta, la pantalla manda la lista de personas que tenía
+// cargada. Si se abrió antes del alta, no trae el enganche: se conserva el que
+// ya está guardado, si en ese lugar sigue la misma persona.
+export function conservarEnganches(nuevas, guardadas) {
+    const antes = Array.isArray(guardadas) ? guardadas : [];
+    return nuevas.map((p, i) => {
+        const g = antes[i];
+        return !p.employee_id && g?.employee_id && g.nombre === p.nombre ? { ...p, employee_id: g.employee_id } : p;
+    });
+}
+
+// Engancha a una persona de la solicitud con el legajo que se le dio de alta.
+// Nunca pisa otro enganche.
+export function conEmpleado(personas, idx, employeeId) {
+    const p = Array.isArray(personas) ? personas[idx] : undefined;
+    if (!p) return { error: 'Esa persona ya no está en la solicitud.' };
+    if (p.employee_id && Number(p.employee_id) !== Number(employeeId)) {
+        return { error: 'Esa persona ya está enganchada a otro legajo.' };
+    }
+    if (Number(p.employee_id) === Number(employeeId)) return { personas };
+    return { personas: personas.map((q, i) => (i === idx ? { ...q, employee_id: Number(employeeId) } : q)) };
 }
 
 // El día que entra viene propuesto: la fecha para la que se pidió, si está
