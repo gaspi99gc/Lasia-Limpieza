@@ -12,7 +12,7 @@ import { SEXOS, palabraPersonas } from '@/lib/sexo-solicitud';
 // quién le sale "Nota nueva".
 import { armarBandejas, bandejaDe, dePestana, pestanaDe, notaNuevaPara } from '@/lib/bandejas-solicitud';
 // Días, personas al cubrir y PDF: lógica pura con tests (2026-11-27).
-import { DIAS, resumenDias, limpiarPersonas, fechaPorDefecto } from '@/lib/solicitud-personal';
+import { DIAS, resumenDias, limpiarPersonas, fechaPorDefecto, porCierre } from '@/lib/solicitud-personal';
 import { descargarPdfSolicitudes } from '@/lib/pdf-solicitudes';
 // Pestaña "Ingresos del mes" (2026-11-30).
 import { diaArgentina, ingresosDelMes, moverMes, nombreMes, filasExcelIngresos, ESTADO_LEGAJO } from '@/lib/ingresos-solicitud';
@@ -216,7 +216,9 @@ export default function StaffRequestsView() {
         // "Todas" muestra solo las activas (pendiente/en proceso); las cubiertas
         // salen de la pantalla principal y se consultan en el filtro "Cubierta".
         if (filterEstado === 'todos') return enPestana.filter(r => r.estado !== 'cubierta');
-        return enPestana.filter(r => r.estado === filterEstado);
+        const delEstado = enPestana.filter(r => r.estado === filterEstado);
+        // Las cubiertas, por cuándo se cerraron (2026-12-01); el resto, por pedido.
+        return filterEstado === 'cubierta' ? porCierre(delEstado) : delEstado;
     }, [enPestana, filterEstado]);
 
     // Al cambiar de pestaña, el filtro vuelve a "Todas".
