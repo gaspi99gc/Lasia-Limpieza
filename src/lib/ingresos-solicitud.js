@@ -87,6 +87,42 @@ export function ingresosDelMes(solicitudes, mes) {
 }
 
 // ---------------------------------------------------------------------------
+// Alta de Personal (2026-12-01): las personas que tomó RRHH y todavía no tienen
+// legajo, para elegirlas al dar el alta. Solo las que entran de 60 días para
+// acá: las más viejas sin alta no se juntan en el recuadro.
+const VENTANA_DIAS = 60;
+export function ingresosSinAlta(solicitudes, hoy) {
+    const desde = new Date(Date.parse(hoy) - VENTANA_DIAS * DIA_MS).toISOString().slice(0, 10);
+    const filas = [];
+    for (const s of solicitudes || []) {
+        if (s.estado !== 'cubierta' || !Array.isArray(s.personas_tomadas)) continue;
+        const cubierta = diaArgentina(s.cubierta_at);
+        s.personas_tomadas.forEach((p, i) => {
+            if ((p.legajo_info?.estado || 'falta') !== 'falta') return;
+            const dia = p.fecha_ingreso || cubierta;
+            if (!dia || dia < desde) return;
+            filas.push({
+                key: `${s.id}-${i}`,
+                solicitud_id: s.id,
+                idx: i,
+                nombre: p.nombre,
+                dia,
+                service_id: s.service_id,
+                service_name: s.service_name || '',
+            });
+        });
+    }
+    return filas.sort((a, b) => a.dia.localeCompare(b.dia) || String(a.nombre).localeCompare(String(b.nombre)));
+}
+
+// La primera palabra es el apellido y el resto el nombre, igual que la carga
+// por Excel. Un apellido doble se corrige a mano en el formulario.
+export function partirNombre(completo) {
+    const partes = String(completo ?? '').replace(/\s+/g, ' ').trim().toUpperCase().split(' ').filter(Boolean);
+    return { apellido: partes[0] || '', nombre: partes.slice(1).join(' ') };
+}
+
+// ---------------------------------------------------------------------------
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export function moverMes(mes, delta) {
     const [a, m] = mes.split('-').map(Number);

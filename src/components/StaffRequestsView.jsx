@@ -1321,7 +1321,7 @@ function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta }) {
                                                         Ver legajo {f.legajo.legajo}
                                                     </button>
                                                 ) : puedeDarAlta && (
-                                                    <button type="button" style={enlaceStyle} onClick={() => router.push('/alta-personal')}>
+                                                    <button type="button" style={enlaceStyle} onClick={() => router.push(`/alta-personal?ingreso=${f.key}`)}>
                                                         Dar de alta
                                                     </button>
                                                 )}

@@ -6,9 +6,11 @@ import { useCatalog } from '@/lib/CatalogContext';
 import { dniFromCuil } from '@/lib/cuil';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 import UniformeLineas from '@/components/UniformeLineas';
+import { ingresosSinAlta, partirNombre } from '@/lib/ingresos-solicitud';
 
 const hoyAR = () =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+const ddmm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 export default function AltaPersonalPage() {
     const { services, loading: catalogLoading, refetch: refetchCatalog } = useCatalog();
@@ -27,6 +29,15 @@ export default function AltaPersonalPage() {
     const [importing, setImporting] = useState(false);
     const [importProgress, setImportProgress] = useState({ current: 0, total: 0 });
     const fileInputRef = useRef(null);
+    const formRef = useRef(null);
+
+    // Las personas que tomó RRHH y todavía no tienen legajo (Solicitud de
+    // Personal, 2026-12-01). Elegir una completa el formulario y, al guardar,
+    // la deja enganchada a su solicitud. null = todavía no llegaron.
+    const [pendientes, setPendientes] = useState(null);
+    const [elegido, setElegido] = useState(null);
+    // La que viene elegida desde "Dar de alta" de Ingresos del mes (?ingreso=).
+    const [aElegir, setAElegir] = useState(null);
 
     // El uniforme que se le da al entrar (opcional). Queda como entrega a su
     // nombre y sale del stock del armario. null = quien carga no tiene acceso
@@ -41,6 +52,12 @@ export default function AltaPersonalPage() {
         setUniLineas([]);
         setUniEstado('nuevo');
         setUniFecha(hoyAR());
+        setElegido(null);
+        setPendientes(null);
+        fetch('/api/staff-requests', { credentials: 'include' })
+            .then((r) => (r.ok ? r.json() : []))
+            .then((rows) => setPendientes(ingresosSinAlta(Array.isArray(rows) ? rows : [], hoyAR())))
+            .catch(() => setPendientes([]));
         fetch('/api/uniformes/prendas', { credentials: 'include' })
             .then((r) => (r.ok ? r.json() : null))
             .then((j) => setUniPrendas(Array.isArray(j) ? j : null))
@@ -57,6 +74,40 @@ export default function AltaPersonalPage() {
         }
         setShowForm(true);
     };
+
+    // Completa apellido, nombre, servicio y fecha de ingreso con lo que cargó
+    // RRHH. Los campos no son controlados: se escriben directo en el form.
+    // Tocar de nuevo la misma persona la desmarca y deja lo escrito.
+    const elegir = (p) => {
+        if (elegido === p.key) { setElegido(null); return; }
+        setElegido(p.key);
+        const f = formRef.current?.elements;
+        if (!f) return;
+        const { apellido, nombre } = partirNombre(p.nombre);
+        f.apellido.value = apellido;
+        f.nombre.value = nombre;
+        f.fecha_ingreso.value = p.dia;
+        const hay = [...f.servicio_id.options].some((o) => o.value === String(p.service_id));
+        f.servicio_id.value = hay ? String(p.service_id) : '';
+    };
+
+    // Viene de "Dar de alta" en Ingresos del mes: abre el formulario con esa
+    // persona elegida. Se saca de la URL para que recargar no la vuelva a elegir.
+    useEffect(() => {
+        const key = new URLSearchParams(window.location.search).get('ingreso');
+        if (!key) return;
+        window.history.replaceState(null, '', window.location.pathname);
+        setAElegir(key);
+        handleOpenForm();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    useEffect(() => {
+        if (!aElegir || !showForm || pendientes === null || catalogLoading) return;
+        const p = pendientes.find((x) => x.key === aElegir);
+        setAElegir(null);
+        if (p) elegir(p);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [aElegir, showForm, pendientes, catalogLoading]);
 
     const handleSave = async (e) => {
         e.preventDefault();
@@ -93,6 +144,8 @@ export default function AltaPersonalPage() {
                 fecha_nacimiento: formData.get('fecha_nacimiento') || null,
                 servicio_id: formData.get('servicio_id') || null,
             };
+            const ingreso = elegido && pendientes?.find((p) => p.key === elegido);
+            if (ingreso) empData.solicitud_ingreso = { solicitud_id: ingreso.solicitud_id, idx: ingreso.idx };
 
             const res = await fetch('/api/employees', {
                 method: 'POST',
@@ -123,11 +176,17 @@ export default function AltaPersonalPage() {
                     : ` OJO: el uniforme no se pudo cargar (${jsonU.error || 'error'}). Cargalo desde Uniformes > Entregar.`;
             }
 
+            const avisoSolicitud = result.enganche === 'ok'
+                ? ' Quedó enganchado a su solicitud.'
+                : result.enganche_error
+                    ? ` OJO: no quedó enganchado a su solicitud (${result.enganche_error}).`
+                    : '';
+
             setShowForm(false);
 
             const { isConfirmed } = await Swal.fire({
                 title: `Legajo ${empData.legajo} creado`,
-                text: `${empData.apellido}, ${empData.nombre} fue dado de alta correctamente.${avisoUniforme}`,
+                text: `${empData.apellido}, ${empData.nombre} fue dado de alta correctamente.${avisoSolicitud}${avisoUniforme}`,
                 icon: 'success',
                 showCancelButton: true,
                 confirmButtonText: 'Ir a Nómina',
@@ -310,7 +369,31 @@ export default function AltaPersonalPage() {
                 <div className="modal-overlay" onClick={() => setShowForm(false)}>
                     <div className="modal-content alta-modal-wide" onClick={e => e.stopPropagation()}>
                         <h2>Alta de Nuevo Legajo</h2>
-                        <form onSubmit={handleSave} style={{ marginTop: '1.25rem' }}>
+                        <form ref={formRef} onSubmit={handleSave} style={{ marginTop: '1.25rem' }}>
+                            {pendientes?.length > 0 && (
+                                <div className="alta-ingresos">
+                                    <div className="alta-ingresos-titulo">¿Es alguien que tomó RRHH?</div>
+                                    <p className="alta-ingresos-ayuda">
+                                        Tocá a la persona y se completan nombre, servicio y fecha de ingreso. Queda enganchada a su solicitud.
+                                    </p>
+                                    <div className="alta-ingresos-lista">
+                                        {pendientes.map((p) => (
+                                            <button
+                                                type="button"
+                                                key={p.key}
+                                                className="alta-ingreso"
+                                                aria-pressed={elegido === p.key}
+                                                onClick={() => elegir(p)}
+                                            >
+                                                <span className="alta-ingreso-nombre">{p.nombre}</span>
+                                                <span className="alta-ingreso-dato">
+                                                    entra {ddmm(p.dia)}{p.service_name ? ` · ${p.service_name}` : ''}
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                             <div className="alta-form-grid">
                                 {/* El número lo asigna el sistema tomando el último
                                     registrado: si se pudiera editar a mano se pisan

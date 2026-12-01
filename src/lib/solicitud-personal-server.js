@@ -5,7 +5,7 @@
 // Si el apodo del Excel no coincide con nadie de la app (NESTOR no tiene
 // usuario), se muestra el apodo tal cual: mejor eso que nada.
 import { supervisoresPorServicio } from './supervisores-servicio.js';
-import { direccionCorta } from './solicitud-personal.js';
+import { direccionCorta, conEmpleado } from './solicitud-personal.js';
 import { indiceLegajos, legajoDe } from './ingresos-solicitud.js';
 
 /**
@@ -64,4 +64,23 @@ export async function conLegajos(db, rows) {
     return rows.map((r) => (r.estado === 'cubierta' && Array.isArray(r.personas_tomadas)
         ? { ...r, personas_tomadas: r.personas_tomadas.map((p) => ({ ...p, legajo_info: legajoDe(p, indice) })) }
         : r));
+}
+
+/**
+ * Al dar el alta de alguien que tomó RRHH (Alta de Personal, 2026-12-01): deja
+ * el legajo nuevo enganchado a esa persona de la solicitud, así "Ingresos del
+ * mes" la muestra con su legajo aunque se haya cargado sin DNI.
+ * @returns { ok: true } | { error: string }
+ */
+export async function engancharIngreso(db, solicitudId, idx, employeeId) {
+    const { data, error } = await db.from('staff_requests')
+        .select('estado, personas_tomadas').eq('id', solicitudId).maybeSingle();
+    if (error) throw error;
+    if (!data || data.estado !== 'cubierta') return { error: 'La solicitud ya no está cubierta.' };
+    const r = conEmpleado(data.personas_tomadas, idx, employeeId);
+    if (r.error) return r;
+    const { error: errUpd } = await db.from('staff_requests')
+        .update({ personas_tomadas: r.personas }).eq('id', solicitudId);
+    if (errUpd) throw errUpd;
+    return { ok: true };
 }
