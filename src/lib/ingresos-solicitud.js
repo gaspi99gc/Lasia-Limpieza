@@ -2,6 +2,7 @@
 // cada servicio y si ya tiene legajo en la app. Lógica pura, sin imports con
 // '@/': la usan la API, la pantalla y `npm test`.
 import { JORNADA_PDF, horario, fechaDMA } from './solicitud-personal.js';
+import { bandejaDe } from './bandejas-solicitud.js';
 
 // ---------------------------------------------------------------------------
 // El día (YYYY-MM-DD) en Argentina de un timestamp. Argentina es UTC-3 todo el
@@ -135,8 +136,9 @@ export function nombreMes(mes) {
 }
 
 // ---------------------------------------------------------------------------
-// Excel: lo mismo que la pantalla.
-export function filasExcelIngresos(filas) {
+// Excel: lo mismo que la pantalla. nombres: { principal, segunda }, para la
+// columna "Para" (a qué bandeja de RRHH fue la solicitud, 2026-12-01).
+export function filasExcelIngresos(filas, nombres = {}) {
     return (filas || []).map((f) => {
         const s = f.solicitud;
         return {
@@ -144,6 +146,7 @@ export function filasExcelIngresos(filas) {
             Persona: f.nombre,
             DNI: f.dni,
             Servicio: s.service_name || '',
+            Para: nombres[bandejaDe(s)] || '',
             Vacaciones: s.por_vacaciones ? 'Sí' : 'No',
             Jornada: [JORNADA_PDF[s.tipo_jornada], horario(s.hora_desde, s.hora_hasta)].filter(Boolean).join(' · '),
             Pedida: f.pedida ? fechaDMA(f.pedida) : '',

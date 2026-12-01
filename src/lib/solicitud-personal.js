@@ -155,8 +155,10 @@ const QUE_SE_BAJA = {
     en_proceso: 'con entrevista agendada',
     cubierta: 'cubiertas',
 };
-// vacaciones: se baja desde la pestaña Vacaciones.
-export function tituloPdf(filtro, hoy, vacaciones = false) {
+// vacaciones: se baja desde la pestaña Vacaciones. de: el nombre de la segunda
+// bandeja de RRHH, cuando se baja desde su pestaña (2026-12-01).
+export function tituloPdf(filtro, hoy, vacaciones = false, de = '') {
     const para = vacaciones ? ' para cubrir vacaciones' : '';
-    return `Solicitudes de personal ${QUE_SE_BAJA[filtro] || QUE_SE_BAJA.todos}${para} al ${hoy}`;
+    const quien = de ? ` de ${de}` : '';
+    return `Solicitudes de personal${quien} ${QUE_SE_BAJA[filtro] || QUE_SE_BAJA.todos}${para} al ${hoy}`;
 }

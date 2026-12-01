@@ -152,4 +152,6 @@ test('tituloPdf: dice qué se está bajando y de qué pestaña', () => {
     assert.equal(tituloPdf('cubierta', '27/11/2026'), 'Solicitudes de personal cubiertas al 27/11/2026');
     assert.equal(tituloPdf('todos', '27/11/2026', true), 'Solicitudes de personal abiertas para cubrir vacaciones al 27/11/2026');
     assert.equal(tituloPdf('pendiente', '27/11/2026', true), 'Solicitudes de personal pendientes para cubrir vacaciones al 27/11/2026');
+    // Desde la pestaña de la segunda bandeja (2026-12-01).
+    assert.equal(tituloPdf('todos', '01/12/2026', false, 'Equipo B'), 'Solicitudes de personal de Equipo B abiertas al 01/12/2026');
 });
