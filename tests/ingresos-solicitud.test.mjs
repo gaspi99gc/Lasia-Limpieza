@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     diaArgentina, indiceLegajos, legajoDe, ingresosDelMes, moverMes, nombreMes, filasExcelIngresos,
-    ingresosSinAlta, partirNombre,
+    ingresosSinAlta, partirNombre, periodoDe, rangoPeriodo,
 } from '../src/lib/ingresos-solicitud.js';
 
 test('ingresosSinAlta: las que entran y no tienen legajo, de 60 días para acá', () => {
@@ -93,7 +93,8 @@ test('ingresosDelMes: una fila por persona, del mes pedido, por día', () => {
             { nombre: 'B', fecha_ingreso: '2026-12-03', legajo_info: { estado: 'activo', id: 10, legajo: 1858 } },
             { nombre: 'A', fecha_ingreso: '2026-12-01' },
         ] }),
-        SOL({ id: 2, personas_tomadas: [{ nombre: 'C', fecha_ingreso: '2026-11-30' }] }),
+        // Del período anterior (26/10 al 25/11).
+        SOL({ id: 2, personas_tomadas: [{ nombre: 'C', fecha_ingreso: '2026-11-25' }] }),
         // Reabierta: ya no cuenta.
         SOL({ id: 3, estado: 'pendiente', personas_tomadas: [{ nombre: 'D', fecha_ingreso: '2026-12-02' }] }),
     ], '2026-12');
@@ -105,7 +106,8 @@ test('ingresosDelMes: una fila por persona, del mes pedido, por día', () => {
 });
 
 test('ingresosDelMes: las cubiertas viejas (sin día) cuentan por el día que se cubrieron', () => {
-    const [f] = ingresosDelMes([SOL({ personas_tomadas: [{ dni: '40123456', nombre: 'X' }] })], '2026-11');
+    // Se cubrió el 27/11: período de diciembre (26/11 al 25/12).
+    const [f] = ingresosDelMes([SOL({ personas_tomadas: [{ dni: '40123456', nombre: 'X' }] })], '2026-12');
     assert.equal(f.dia, '2026-11-27');
     assert.equal(f.dni, '40123456');
 });
@@ -149,4 +151,28 @@ test('filasExcelIngresos: la columna Para dice de qué bandeja es la solicitud',
         SOL({ id: 2, personas_tomadas: [{ nombre: 'SOSA ANA', fecha_ingreso: '2026-12-02' }] }),
     ], '2026-12');
     assert.deepEqual(filasExcelIngresos(filas, nombres).map(f => f.Para), ['Equipo B', 'Equipo A']);
+});
+
+// Ingresos del mes va del 26 al 25, como el resto de RRHH (pedido del usuario,
+// 2026-12-01). El período se llama por el mes en que termina.
+test('periodoDe: del 26 en adelante ya es el período del mes siguiente', () => {
+    assert.equal(periodoDe('2026-11-25'), '2026-11');
+    assert.equal(periodoDe('2026-11-26'), '2026-12');
+    assert.equal(periodoDe('2026-12-01'), '2026-12');
+    assert.equal(periodoDe('2026-12-31'), '2027-01');
+});
+
+test('rangoPeriodo: del 26 del mes anterior al 25', () => {
+    assert.deepEqual(rangoPeriodo('2026-12'), { desde: '2026-11-26', hasta: '2026-12-25' });
+    assert.deepEqual(rangoPeriodo('2027-01'), { desde: '2026-12-26', hasta: '2027-01-25' });
+});
+
+test('ingresosDelMes: cuenta del 26 al 25', () => {
+    const filas = ingresosDelMes([SOL({ personas_tomadas: [
+        { nombre: 'NOV 25', fecha_ingreso: '2026-11-25' },
+        { nombre: 'NOV 26', fecha_ingreso: '2026-11-26' },
+        { nombre: 'DIC 25', fecha_ingreso: '2026-12-25' },
+        { nombre: 'DIC 26', fecha_ingreso: '2026-12-26' },
+    ] })], '2026-12');
+    assert.deepEqual(filas.map(f => f.nombre), ['NOV 26', 'DIC 25']);
 });
