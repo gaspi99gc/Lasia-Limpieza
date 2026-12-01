@@ -57,9 +57,20 @@ export function legajoDe(persona, indice) {
 export const ESTADO_LEGAJO = { activo: 'Ya tiene legajo', baja: 'Baja', falta: 'Falta el alta' };
 
 // ---------------------------------------------------------------------------
-// Una fila por persona que entra en el mes ('YYYY-MM'), por el día que entra al
-// servicio. Las cubiertas de antes del 2026-11-30 no tienen ese día: cuentan
-// por el día que se marcaron cubiertas.
+// El mes de Ingresos va del 26 al 25, como el resto de RRHH (licencias,
+// suspensiones; pedido del usuario, 2026-12-01). Se llama por el mes en que
+// termina: '2026-12' es del 26/11 al 25/12. Fechas 'YYYY-MM-DD'.
+export function periodoDe(dia) {
+    const mes = dia.slice(0, 7);
+    return Number(dia.slice(8, 10)) >= 26 ? moverMes(mes, 1) : mes;
+}
+export function rangoPeriodo(mes) {
+    return { desde: `${moverMes(mes, -1)}-26`, hasta: `${mes}-25` };
+}
+
+// Una fila por persona que entra en el período (ver periodoDe), por el día que
+// entra al servicio. Las cubiertas de antes del 2026-11-30 no tienen ese día:
+// cuentan por el día que se marcaron cubiertas.
 const DIA_MS = 86400000;
 export function ingresosDelMes(solicitudes, mes) {
     const filas = [];
@@ -70,7 +81,7 @@ export function ingresosDelMes(solicitudes, mes) {
         const demora = pedida && cubierta ? Math.max(0, Math.round((Date.parse(cubierta) - Date.parse(pedida)) / DIA_MS)) : null;
         s.personas_tomadas.forEach((p, i) => {
             const dia = p.fecha_ingreso || cubierta;
-            if (!dia || dia.slice(0, 7) !== mes) return;
+            if (!dia || periodoDe(dia) !== mes) return;
             filas.push({
                 key: `${s.id}-${i}`,
                 dia,

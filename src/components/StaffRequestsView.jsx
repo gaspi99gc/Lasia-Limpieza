@@ -15,7 +15,7 @@ import { armarBandejas, bandejaDe, dePestana, pestanaDe, notaNuevaPara } from '@
 import { DIAS, resumenDias, limpiarPersonas, fechaPorDefecto, porCierre } from '@/lib/solicitud-personal';
 import { descargarPdfSolicitudes } from '@/lib/pdf-solicitudes';
 // Pestaña "Ingresos del mes" (2026-11-30).
-import { diaArgentina, ingresosDelMes, moverMes, nombreMes, filasExcelIngresos, ESTADO_LEGAJO } from '@/lib/ingresos-solicitud';
+import { diaArgentina, ingresosDelMes, moverMes, nombreMes, filasExcelIngresos, ESTADO_LEGAJO, periodoDe, rangoPeriodo } from '@/lib/ingresos-solicitud';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 
 const hoyAR = () => diaArgentina(new Date().toISOString());
@@ -161,7 +161,8 @@ export default function StaffRequestsView() {
     const [cubriendo, setCubriendo] = useState(null);   // { solicitud, personas: [{nombre, fecha_ingreso}] }
     const [bajandoPdf, setBajandoPdf] = useState(false);
     const [pestana, setPestana] = useState('solicitudes');
-    const [mes, setMes] = useState(() => hoyAR().slice(0, 7));
+    // Ingresos del mes: período del 26 al 25 (2026-12-01). Arranca en el actual.
+    const [mes, setMes] = useState(() => periodoDe(hoyAR()));
 
     // RRHH gestiona el estado (ver + cambiar estado), pero NO crea/edita/borra.
     // El jefe operativo crea/edita/borra sus solicitudes, pero no cambia el estado.
@@ -1341,7 +1342,13 @@ function IngresosDelMes({ filas, mes, setMes, loading, puedeDarAlta, nombres }) 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                     <button className="btn btn-secondary" style={{ padding: '0.25rem 0.65rem', fontSize: '0.95rem', lineHeight: 1.2 }} onClick={() => setMes(m => moverMes(m, -1))} aria-label="Mes anterior">‹</button>
-                    <strong style={{ minWidth: '9.5rem', textAlign: 'center', fontSize: '0.98rem' }}>{nombreMes(mes)}</strong>
+                    {/* Del 26 al 25, como el resto de RRHH: el rango a la vista. */}
+                    <div style={{ minWidth: '9.5rem', textAlign: 'center', lineHeight: 1.25 }}>
+                        <strong style={{ display: 'block', fontSize: '0.98rem' }}>{nombreMes(mes)}</strong>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            del {ddmm(rangoPeriodo(mes).desde)} al {ddmm(rangoPeriodo(mes).hasta)}
+                        </span>
+                    </div>
                     <button className="btn btn-secondary" style={{ padding: '0.25rem 0.65rem', fontSize: '0.95rem', lineHeight: 1.2 }} onClick={() => setMes(m => moverMes(m, 1))} aria-label="Mes siguiente">›</button>
                 </div>
                 {!loading && filas.length > 0 && <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{resumen}</span>}
