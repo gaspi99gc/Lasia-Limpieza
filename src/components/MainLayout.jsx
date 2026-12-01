@@ -97,6 +97,9 @@ export default function MainLayout({ children }) {
                         { href: '/rrhh?tab=licencias', label: 'Licencias', icon: 'licencias', active: pathname === '/rrhh' && tabParam === 'licencias' },
                         { href: '/rrhh?tab=informes', label: 'Informes', icon: 'informe', active: pathname === '/rrhh' && tabParam === 'informes' },
                         { href: '/rrhh?tab=recibos', label: 'Recibos', icon: 'recibo', active: pathname === '/rrhh' && tabParam === 'recibos' },
+                        // El admin también sigue las solicitudes (2026-12-01): la
+                        // pestaña ya lo dejaba entrar, faltaba el link.
+                        { href: '/rrhh?tab=solicitud-personal', label: 'Solicitud de Personal', icon: 'solicitudPersonal', active: pathname === '/rrhh' && tabParam === 'solicitud-personal' },
                     ],
                 },
                 {

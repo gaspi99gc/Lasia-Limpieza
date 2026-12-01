@@ -1070,7 +1070,9 @@ export default function StaffRequestsView() {
                                 <div style={{ ...fieldLabel, marginBottom: '0.25rem' }}>Notas / observaciones</div>
                                 <div style={{ fontSize: '0.9rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>{notesDetail.notas || '—'}</div>
                             </div>
-                            {(notesDetail.creado_por_nombre || notesDetail.notas) && (
+                            {/* Quién la pidió y cuándo se leyó la nota: para la
+                                jefa, el admin y dirección. RRHH no lo ve (2026-12-01). */}
+                            {role !== 'rrhh' && (notesDetail.creado_por_nombre || notesDetail.notas) && (
                                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                                     {notesDetail.creado_por_nombre && (
                                         <span>
