@@ -105,6 +105,15 @@ export function fechaPorDefecto(fechaNecesaria, hoy) {
     return dif <= 60 ? fechaNecesaria : hoy;
 }
 
+// Las cubiertas se ordenan por cuándo se cerraron, la última arriba (pedido del
+// usuario, 2026-12-01: es lo que buscan, no cuándo se pidieron). Las viejas sin
+// fecha de cierre van al final, por fecha de pedido. No toca la lista original.
+export function porCierre(solicitudes) {
+    const t = (v) => (v ? Date.parse(v) || 0 : 0);
+    return [...(solicitudes || [])].sort((a, b) =>
+        t(b.cubierta_at) - t(a.cubierta_at) || t(b.created_at) - t(a.created_at));
+}
+
 // El grupo une las solicitudes de un mismo pedido ("Guardar y cargar otra
 // igual"), para que el tablero de rotación las cuente una vez.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

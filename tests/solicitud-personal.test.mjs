@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     direccionCorta, resumenDias, limpiarPersonas, limpiarGrupo, filasPdf, tituloPdf, fechaPorDefecto,
-    conEmpleado, conservarEnganches,
+    conEmpleado, conservarEnganches, porCierre,
 } from '../src/lib/solicitud-personal.js';
 
 test('conservarEnganches: una pantalla vieja (sin el enganche) no lo borra', () => {
@@ -154,4 +154,17 @@ test('tituloPdf: dice qué se está bajando y de qué pestaña', () => {
     assert.equal(tituloPdf('pendiente', '27/11/2026', true), 'Solicitudes de personal pendientes para cubrir vacaciones al 27/11/2026');
     // Desde la pestaña de la segunda bandeja (2026-12-01).
     assert.equal(tituloPdf('todos', '01/12/2026', false, 'Equipo B'), 'Solicitudes de personal de Equipo B abiertas al 01/12/2026');
+});
+
+test('porCierre: las cubiertas, de la última que se cerró a la primera', () => {
+    const rs = [
+        { id: 1, created_at: '2026-11-30T10:00:00Z', cubierta_at: '2026-12-01T09:00:00Z' },
+        { id: 2, created_at: '2026-11-01T10:00:00Z', cubierta_at: '2026-12-01T15:00:00Z' },
+        { id: 3, created_at: '2026-11-20T10:00:00Z', cubierta_at: '2026-11-25T12:00:00Z' },
+        // Sin fecha de cierre (viejas): al final, por fecha de pedido.
+        { id: 4, created_at: '2026-10-01T10:00:00Z', cubierta_at: null },
+        { id: 5, created_at: '2026-10-05T10:00:00Z' },
+    ];
+    assert.deepEqual(porCierre(rs).map(r => r.id), [2, 1, 3, 5, 4]);
+    assert.deepEqual(rs.map(r => r.id), [1, 2, 3, 4, 5], 'no toca la lista original');
 });
