@@ -98,11 +98,12 @@ test('ingresosDelMes: una fila por persona, del mes pedido, por día', () => {
         // Reabierta: ya no cuenta.
         SOL({ id: 3, estado: 'pendiente', personas_tomadas: [{ nombre: 'D', fecha_ingreso: '2026-12-02' }] }),
     ], '2026-12');
-    assert.deepEqual(filas.map((f) => [f.dia, f.nombre]), [['2026-12-01', 'A'], ['2026-12-03', 'B']]);
+    // Lo más nuevo arriba (2026-12-01).
+    assert.deepEqual(filas.map((f) => [f.dia, f.nombre]), [['2026-12-03', 'B'], ['2026-12-01', 'A']]);
     assert.equal(filas[0].solicitud.id, 1);
+    assert.deepEqual(filas[0].legajo, { estado: 'activo', id: 10, legajo: 1858 });
     // Sin cruce hecho, se muestra como que falta el alta.
-    assert.deepEqual(filas[0].legajo, { estado: 'falta' });
-    assert.deepEqual(filas[1].legajo, { estado: 'activo', id: 10, legajo: 1858 });
+    assert.deepEqual(filas[1].legajo, { estado: 'falta' });
 });
 
 test('ingresosDelMes: las cubiertas viejas (sin día) cuentan por el día que se cubrieron', () => {
@@ -150,7 +151,7 @@ test('filasExcelIngresos: la columna Para dice de qué bandeja es la solicitud',
         SOL({ id: 1, bandeja: 'segunda', personas_tomadas: [{ nombre: 'PEREZ JUANA', fecha_ingreso: '2026-12-01' }] }),
         SOL({ id: 2, personas_tomadas: [{ nombre: 'SOSA ANA', fecha_ingreso: '2026-12-02' }] }),
     ], '2026-12');
-    assert.deepEqual(filasExcelIngresos(filas, nombres).map(f => f.Para), ['Equipo B', 'Equipo A']);
+    assert.deepEqual(filasExcelIngresos(filas, nombres).map(f => f.Para), ['Equipo A', 'Equipo B']);
 });
 
 // Ingresos del mes va del 26 al 25, como el resto de RRHH (pedido del usuario,
@@ -174,5 +175,15 @@ test('ingresosDelMes: cuenta del 26 al 25', () => {
         { nombre: 'DIC 25', fecha_ingreso: '2026-12-25' },
         { nombre: 'DIC 26', fecha_ingreso: '2026-12-26' },
     ] })], '2026-12');
-    assert.deepEqual(filas.map(f => f.nombre), ['NOV 26', 'DIC 25']);
+    assert.deepEqual(filas.map(f => f.nombre), ['DIC 25', 'NOV 26']);
+});
+
+test('ingresosDelMes: lo más nuevo arriba y los viejos quedan abajo; el mismo día, por nombre', () => {
+    const filas = ingresosDelMes([SOL({ personas_tomadas: [
+        { nombre: 'VIEJO', fecha_ingreso: '2026-11-27' },
+        { nombre: 'ZETA', fecha_ingreso: '2026-12-02' },
+        { nombre: 'ALFA', fecha_ingreso: '2026-12-02' },
+        { nombre: 'MEDIO', fecha_ingreso: '2026-12-01' },
+    ] })], '2026-12');
+    assert.deepEqual(filas.map(f => f.nombre), ['ALFA', 'ZETA', 'MEDIO', 'VIEJO']);
 });
