@@ -95,7 +95,9 @@ export function ingresosDelMes(solicitudes, mes) {
             });
         });
     }
-    return filas.sort((a, b) => a.dia.localeCompare(b.dia) || String(a.nombre).localeCompare(String(b.nombre)));
+    // Lo más nuevo arriba y los viejos van quedando abajo (pedido del usuario,
+    // 2026-12-01); el mismo día, por nombre.
+    return filas.sort((a, b) => b.dia.localeCompare(a.dia) || String(a.nombre).localeCompare(String(b.nombre)));
 }
 
 // ---------------------------------------------------------------------------
