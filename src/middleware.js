@@ -270,5 +270,16 @@ export const config = {
     //
     // No expone nada: el archivo no tiene datos ni logica de negocio, solo sabe
     // mostrar una notificacion que YA le llego firmada desde el servidor.
-    matcher: ['/((?!_next/static|_next/image|favicon\\.ico|sw\\.js).*)'],
+    //
+    // Por lo mismo quedan afuera el manifest y los iconos (2026-12-02): Chrome
+    // pide el manifest SIN cookie, y el servidor de Google que arma el icono
+    // del celular baja los PNG tambien sin cookie. Al pasar por aca recibian
+    // el redirect al login (HTML) y Android ponia un icono gris con una letra.
+    // Afuera: manifest.json / manifest.webmanifest, la carpeta /icons, /icon y
+    // /apple-icon (los que genera Next) y cualquier .png/.svg/.ico, que cubre
+    // apple-touch-icon.png, favicon.ico y los icon-*.png. Ninguna pantalla ni
+    // ruta de la API termina asi; en /public no hay imagenes con datos.
+    matcher: [
+        '/((?!_next/static|_next/image|favicon\\.ico|sw\\.js|manifest\\.json$|manifest\\.webmanifest$|icons/|icon(?:/|$)|apple-icon(?:/|$)|.*\\.(?:png|svg|ico)$).*)',
+    ],
 };
