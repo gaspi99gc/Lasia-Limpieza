@@ -52,6 +52,11 @@ const API_ROLE_RULES = [
     // y la jefa operativa, que arman la nomina. Cada ruta corta por su cuenta
     // la escritura: crear, editar, "Hecho" y borrar es solo de admin y RRHH.
     { prefix: '/api/vencimientos', roles: ROLES_VER },
+    // Clientes (2026-12-02): los contactos que maneja Compras. La jefa
+    // operativa y Operaciones los consultan; la ruta corta la escritura a
+    // admin y Compras. El detalle del servicio muestra el cliente a todos por
+    // /api/services/[id], no por acá.
+    { prefix: '/api/clients', roles: ['admin', 'purchases', 'jefe_operativo', 'operaciones'] },
 ];
 
 // Rutas donde el rol "direccion", que por lo demás es de solo lectura, sí puede
@@ -113,10 +118,10 @@ const ALLOWED_PREFIXES_BY_ROLE = {
     // todavia no la probaron usuarios reales. Se saco de dev el 2026-10-05 y
     // queda guardada en la rama feature/operativo; para traerla de vuelta se
     // revierte ese commit (ver ESTADO_trabajos_programados.md).
-    admin: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/usuarios', '/config', '/compras', '/alta-personal', '/wework', '/admin', '/mapa-servicios', '/pagos', '/kpis', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/trabajos', '/vencimientos'],
-    purchases: ['/compras', '/visitas-supervisor', '/mapa-servicios', '/kpis'],
+    admin: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/usuarios', '/config', '/compras', '/alta-personal', '/wework', '/admin', '/mapa-servicios', '/pagos', '/kpis', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/trabajos', '/vencimientos', '/clientes'],
+    purchases: ['/compras', '/visitas-supervisor', '/mapa-servicios', '/kpis', '/clientes'],
     supervisor: ['/mi-panel', '/visitas-supervisor', '/trabajos'],
-    jefe_operativo: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/alta-personal', '/compras/maquinaria', '/operaciones/servicios', '/mapa-servicios', '/jefe-operativo', '/kpis', '/faltas', '/trabajos', '/vacaciones', '/vencimientos'],
+    jefe_operativo: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/alta-personal', '/compras/maquinaria', '/operaciones/servicios', '/mapa-servicios', '/jefe-operativo', '/kpis', '/faltas', '/trabajos', '/vacaciones', '/vencimientos', '/clientes'],
     // '/trabajos' (2026-11-18): solo consulta, como el supervisor. Cargan y
     // coordinan Operaciones y la jefa operativa.
     rrhh: ['/', '/rrhh', '/visitas-supervisor', '/alta-personal', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/vencimientos', '/trabajos'],
@@ -126,7 +131,7 @@ const ALLOWED_PREFIXES_BY_ROLE = {
     // '/compras/maquinaria' (2026-11-19): maquinaria e incidencias en modo
     // consulta, como la jefa operativa.
     direccion: ['/', '/rrhh', '/visitas-supervisor', '/config', '/informe-fichada', '/presentismo-admin', '/mapa-servicios', '/pagos', '/kpis', '/faltas', '/uniformes', '/vacaciones', '/jefe-operativo/pedidos', '/compras/maquinaria'],
-    operaciones: ['/informe-fichada', '/visitas-supervisor', '/mi-panel/informes', '/rrhh', '/faltas', '/trabajos', '/vacaciones', '/vencimientos'],
+    operaciones: ['/informe-fichada', '/visitas-supervisor', '/mi-panel/informes', '/rrhh', '/faltas', '/trabajos', '/vacaciones', '/vencimientos', '/clientes'],
     supervisor_tecnico: ['/mi-panel-tecnico', '/visitas-supervisor'],
     wework: ['/wework', '/visitas-supervisor'],
     mantenimiento: ['/mantenimiento', '/visitas-supervisor'],

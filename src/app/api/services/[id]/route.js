@@ -24,7 +24,18 @@ export async function GET(_req, { params }) {
                 quantity: r.quantity ?? 1,
             }))
             .sort((a, b) => a.nombre.localeCompare(b.nombre));
-        return Response.json({ ...service, machines });
+        // El cliente del servicio (2026-12-02), para el detalle. Lo ve todo el
+        // que abre el detalle. Si falla, el detalle sale igual sin cliente.
+        let client = null;
+        if (service.client_id != null) {
+            const { data } = await supabase
+                .from('clients')
+                .select('id, nombre, contacto, contacto_2, mails, direccion, cuit')
+                .eq('id', service.client_id)
+                .maybeSingle();
+            client = data || null;
+        }
+        return Response.json({ ...service, machines, client });
     } catch (error) {
         console.error('Error fetching service detail:', error);
         return Response.json({ error: String(error?.message || error) }, { status: 500 });
