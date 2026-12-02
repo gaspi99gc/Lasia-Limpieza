@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { limpiarCliente, limpiarIds, partesConMails, buscarClientes } from '../src/lib/clientes.js';
+import { limpiarCliente, limpiarIds, partesConMails, lineasDeMails, buscarClientes } from '../src/lib/clientes.js';
 
 test('limpiarCliente: recorta, lo vacío queda null y no deja pasar campos de más', () => {
     const r = limpiarCliente({ nombre: '  Cliente A ', contacto: '  ', mails: ' a@b.com ', cuit: '', otro: 'x' });
@@ -33,6 +33,25 @@ test('partesConMails: el texto queda entero y los mails se separan para el link'
 
 test("partesConMails: la comilla que queda pegada al copiar del Excel no entra en el mail", () => {
     assert.deepEqual(partesConMails("x@y.com'"), [{ mail: 'x@y.com' }, { texto: "'" }]);
+});
+
+test('lineasDeMails: un mail por renglón, con lo que tiene escrito al lado', () => {
+    assert.deepEqual(lineasDeMails('Paula@amc.com (produccion ); valeria@amc.com;\nmelina@amc.com'), [
+        [{ mail: 'Paula@amc.com' }, { texto: ' (produccion )' }],
+        [{ mail: 'valeria@amc.com' }],
+        [{ mail: 'melina@amc.com' }],
+    ]);
+});
+
+test('lineasDeMails: dos mails pegados también se separan, y la basura del Excel se va', () => {
+    assert.deepEqual(lineasDeMails("tere: a@b.com / c@d.com  ,  YTERAN@BAIC.COM.AR'"), [
+        [{ texto: 'tere: ' }, { mail: 'a@b.com' }],
+        [{ mail: 'c@d.com' }],
+        [{ mail: 'YTERAN@BAIC.COM.AR' }],
+    ]);
+    assert.deepEqual(lineasDeMails('facturacion por mail'), [[{ texto: 'facturacion por mail' }]]);
+    assert.deepEqual(lineasDeMails(' ; '), []);
+    assert.deepEqual(lineasDeMails(null), []);
 });
 
 test('buscarClientes: sin acentos, por cualquier campo y por el nombre del servicio', () => {

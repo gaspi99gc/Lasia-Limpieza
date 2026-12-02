@@ -43,6 +43,34 @@ export function partesConMails(texto) {
     return partes;
 }
 
+// Los mails de a uno por renglón, para que se lean enteros (2026-12-02). Se
+// corta en ";" y en los saltos de línea, y si en un mismo pedazo quedan dos
+// mails seguidos también se separan. Lo escrito al lado de un mail
+// ("(produccion)") queda en su renglón; los separadores y las comillas que
+// quedan sueltas en los bordes al copiar del Excel se van.
+const BORDE_INICIO = /^[\s,;/'"´`]+/;
+const BORDE_FIN = /[\s,;/'"´`]+$/;
+function limpiarLinea(partes) {
+    const out = partes.map((p) => ({ ...p }));
+    if (out.length && out[0].texto != null) out[0].texto = out[0].texto.replace(BORDE_INICIO, '');
+    const ultima = out[out.length - 1];
+    if (ultima && ultima.texto != null) ultima.texto = ultima.texto.replace(BORDE_FIN, '');
+    return out.filter((p) => p.mail || p.texto);
+}
+export function lineasDeMails(texto) {
+    const lineas = [];
+    for (const pedazo of String(texto ?? '').split(/[;\n]+/)) {
+        let linea = [];
+        const cerrar = () => { const l = limpiarLinea(linea); if (l.length) lineas.push(l); };
+        for (const p of partesConMails(pedazo)) {
+            if (p.mail && linea.some((x) => x.mail)) { cerrar(); linea = []; }
+            linea.push(p);
+        }
+        cerrar();
+    }
+    return lineas;
+}
+
 // Busca en todo lo que se ve de la fila, también en los servicios.
 export function buscarClientes(clientes, q) {
     return (clientes || []).filter((c) => matchesSearch(q, [

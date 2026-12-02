@@ -6947,3 +6947,177 @@ button.quincenas-resumen__q:focus-visible {
 @media (max-width: 640px) {
   .cli-form-2 { grid-template-columns: 1fr; }
 }
+
+/* Clientes: lista (2026-12-02). En pantalla ancha es una tabla, pero cada fila
+   es una grilla con las mismas columnas: así Mail tiene el lugar para leer un
+   mail entero y Servicios no se come el ancho (con la tabla común la columna
+   de los servicios se agrandaba y los mails se cortaban letra por letra).
+   Cuando no entra, cada cliente pasa a ser una tarjeta. Se mide el ancho de la
+   lista y no el de la pantalla, porque el menú lateral también ocupa lugar. */
+.cli-lista {
+  container-type: inline-size;
+}
+.cli-tabla {
+  --cli-cols: minmax(11rem, 1.15fr) minmax(10rem, 1fr) minmax(15rem, 1.5fr) 8.25rem minmax(9rem, 0.85fr);
+  display: block;
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.cli-tabla--edita {
+  --cli-cols: minmax(11rem, 1.15fr) minmax(10rem, 1fr) minmax(15rem, 1.5fr) 8.25rem minmax(9rem, 0.85fr) 6.25rem;
+}
+.cli-tabla thead,
+.cli-tabla tbody {
+  display: block;
+}
+.cli-tabla tr {
+  display: grid;
+  grid-template-columns: var(--cli-cols);
+}
+.cli-tabla thead tr {
+  background: var(--color-muted-surface);
+}
+.cli-tabla tbody tr {
+  border-top: 1px solid var(--border-color);
+}
+.cli-tabla th,
+.cli-tabla td {
+  min-width: 0;
+  padding: 0.9rem 0.85rem;
+  border-bottom: 0;
+  background: transparent;
+}
+.cli-tabla th {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+.cli-tabla td {
+  align-self: center;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cli-nombre {
+  font-weight: 600;
+}
+.cli-direccion {
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.cli-texto {
+  white-space: pre-line;
+}
+.cli-texto + .cli-texto {
+  margin-top: 0.25rem;
+}
+.cli-mail-linea {
+  display: block;
+}
+.cli-mail-linea + .cli-mail-linea {
+  margin-top: 0.2rem;
+}
+.cli-c-mail a {
+  text-underline-offset: 2px;
+}
+.cli-c-cuit {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cli-vacio {
+  color: var(--text-muted);
+}
+.cli-servicios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+/* En la lista una etiqueta larga puede ocupar dos renglones: esquinas suaves
+   en vez de píldora, para que no quede una mancha redonda. */
+.cli-servicios .cli-servicio {
+  border-radius: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.cli-c-accion {
+  text-align: right;
+}
+.cli-c-accion .btn {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.cli-tabla td.cli-c-sin-resultados {
+  grid-column: 1 / -1;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* Cuando la tabla no entra: una tarjeta por cliente, el nombre arriba con el
+   botón de editar, y debajo los datos con su título. */
+@container (max-width: 66rem) {
+  .cli-tabla {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .cli-tabla thead {
+    display: none;
+  }
+  .cli-tabla tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .cli-tabla tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "nombre nombre accion"
+      "contacto mail mail"
+      "cuit servicios servicios";
+    gap: 0.9rem 1.5rem;
+    padding: 1rem 1.15rem 1.1rem;
+    background: var(--color-surface);
+    border: 1px solid var(--card-border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+  .cli-tabla td {
+    align-self: start;
+    padding: 0;
+  }
+  .cli-tabla td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .cli-c-nombre { grid-area: nombre; }
+  .cli-c-nombre .cli-nombre { font-size: 1rem; }
+  .cli-c-contacto { grid-area: contacto; }
+  .cli-c-mail { grid-area: mail; }
+  .cli-c-cuit { grid-area: cuit; }
+  .cli-c-servicios { grid-area: servicios; }
+  .cli-c-accion { grid-area: accion; }
+}
+
+/* Celular: todo en una columna. */
+@container (max-width: 34rem) {
+  .cli-tabla tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "nombre accion"
+      "contacto contacto"
+      "mail mail"
+      "cuit cuit"
+      "servicios servicios";
+    gap: 0.8rem 1rem;
+  }
+}

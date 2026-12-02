@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import TextoConMails from '@/components/TextoConMails';
+import TextoConMails, { MailsEnLineas } from '@/components/TextoConMails';
 
 function fmtPhoneForDisplay(phone) {
     if (!phone) return '';
@@ -113,7 +113,7 @@ export default function ServiceDetailModal({ serviceId, onClose }) {
                                         <div key={label} className="service-detail-contact-block">
                                             <span className="service-detail-contact-label">{label}</span>
                                             <p className="service-detail-meta" style={{ margin: 0, overflowWrap: 'anywhere' }}>
-                                                <TextoConMails texto={v} />
+                                                {label === 'Mail' ? <MailsEnLineas texto={v} /> : <TextoConMails texto={v} />}
                                             </p>
                                         </div>
                                     ))}
