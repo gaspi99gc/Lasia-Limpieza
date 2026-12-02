@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import MainLayout from '@/components/MainLayout';
 import SearchableSelect from '@/components/SearchableSelect';
-import TextoConMails from '@/components/TextoConMails';
+import { MailsEnLineas } from '@/components/TextoConMails';
 import { notify } from '@/lib/toast';
 import { getSessionUser } from '@/lib/session';
 import { buscarClientes } from '@/lib/clientes';
@@ -15,10 +15,15 @@ import { buscarClientes } from '@/lib/clientes';
 // consultan. No se vuelve a subir el Excel: se edita acá.
 
 const ROLES_EDITAN = ['admin', 'purchases'];
+
+// Teléfonos pegados con barras (47785300/47785346): si no entran, que corten en
+// la barra y no en la mitad de un número.
+const CorteEnBarras = ({ texto }) => texto.split('/').map((p, i, a) => (
+    <Fragment key={i}>{p}{i < a.length - 1 && <>/<wbr /></>}</Fragment>
+));
 const VACIO = { nombre: '', contacto: '', contacto_2: '', mails: '', cuit: '', direccion: '', service_ids: [] };
 const fieldLabel = { display: 'flex', flexDirection: 'column', gap: '0.3rem', margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 };
 const input = { margin: 0, fontWeight: 'normal', width: '100%', boxSizing: 'border-box' };
-const texto = { whiteSpace: 'pre-line', overflowWrap: 'anywhere' };
 
 export default function ClientesPage() {
     const [datos, setDatos] = useState({ clientes: [], servicios: [] });
@@ -101,8 +106,6 @@ export default function ClientesPage() {
         return <MainLayout><div className="card" style={{ padding: '2rem', color: 'var(--error)' }}>{error}</div></MainLayout>;
     }
 
-    const columnas = puedeEditar ? 6 : 5;
-
     return (
         <MainLayout>
             <div className="config-view">
@@ -128,62 +131,63 @@ export default function ClientesPage() {
                     onChange={(e) => setBusqueda(e.target.value)}
                 />
 
-                <div className="card" style={{ padding: 0 }}>
-                    <div className="table-container">
-                        <table className="table mobile-cards-table">
-                            <thead>
-                                <tr>
-                                    <th>Cliente</th>
-                                    <th>Contacto</th>
-                                    <th>Mail</th>
-                                    <th>CUIT</th>
-                                    <th>Servicios</th>
-                                    {puedeEditar && <th style={{ width: '1%' }} />}
+                {/* Tabla en pantalla ancha y tarjetas cuando no entra: lo
+                    decide el ancho de la lista (globals.css, "Clientes: lista").
+                    Los role van explícitos porque las filas se arman con grid. */}
+                <div className="cli-lista">
+                    <table className={`cli-tabla${puedeEditar ? ' cli-tabla--edita' : ''}`} role="table">
+                        <thead>
+                            <tr role="row">
+                                <th role="columnheader">Cliente</th>
+                                <th role="columnheader">Contacto</th>
+                                <th role="columnheader">Mail</th>
+                                <th role="columnheader">CUIT</th>
+                                <th role="columnheader">Servicios</th>
+                                {puedeEditar && <th role="columnheader" aria-label="Editar" />}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibles.map((c) => (
+                                <tr key={c.id} role="row">
+                                    <td role="cell" className="cli-c-nombre">
+                                        <div className="cli-nombre">{c.nombre}</div>
+                                        {c.direccion && <div className="cli-direccion">{c.direccion}</div>}
+                                    </td>
+                                    <td role="cell" className="cli-c-contacto" data-label="Contacto">
+                                        {c.contacto || c.contacto_2 ? (
+                                            <>
+                                                {c.contacto && <div className="cli-texto"><CorteEnBarras texto={c.contacto} /></div>}
+                                                {c.contacto_2 && c.contacto_2 !== c.contacto && <div className="cli-texto"><CorteEnBarras texto={c.contacto_2} /></div>}
+                                            </>
+                                        ) : <span className="cli-vacio">—</span>}
+                                    </td>
+                                    <td role="cell" className="cli-c-mail" data-label="Mail">
+                                        {c.mails ? <MailsEnLineas texto={c.mails} /> : <span className="cli-vacio">—</span>}
+                                    </td>
+                                    <td role="cell" className="cli-c-cuit" data-label="CUIT">
+                                        {c.cuit || <span className="cli-vacio">—</span>}
+                                    </td>
+                                    <td role="cell" className="cli-c-servicios" data-label="Servicios">
+                                        {c.servicios.length ? (
+                                            <div className="cli-servicios">
+                                                {c.servicios.map((s) => <span key={s.id} className="cli-servicio">{s.name}</span>)}
+                                            </div>
+                                        ) : <span className="cli-vacio">Sin servicios</span>}
+                                    </td>
+                                    {puedeEditar && (
+                                        <td role="cell" className="cli-c-accion">
+                                            <button className="btn btn-secondary" onClick={() => abrir(c)} aria-label={`Editar ${c.nombre}`}>Editar</button>
+                                        </td>
+                                    )}
                                 </tr>
-                            </thead>
-                            <tbody>
-                                {visibles.map((c) => (
-                                    <tr key={c.id}>
-                                        <td data-label="Cliente">
-                                            <div style={{ fontWeight: 600, ...texto }}>{c.nombre}</div>
-                                            {c.direccion && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', ...texto }}>{c.direccion}</div>}
-                                        </td>
-                                        <td data-label="Contacto" style={{ fontSize: '0.88rem' }}>
-                                            {c.contacto || c.contacto_2 ? (
-                                                <>
-                                                    {c.contacto && <div style={texto}>{c.contacto}</div>}
-                                                    {c.contacto_2 && c.contacto_2 !== c.contacto && <div style={{ ...texto, marginTop: c.contacto ? '0.2rem' : 0 }}>{c.contacto_2}</div>}
-                                                </>
-                                            ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                                        </td>
-                                        <td data-label="Mail" style={{ fontSize: '0.85rem', maxWidth: '280px' }}>
-                                            {c.mails ? <div style={texto}><TextoConMails texto={c.mails} /></div> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                                        </td>
-                                        <td data-label="CUIT" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                            {c.cuit || <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                                        </td>
-                                        <td data-label="Servicios" style={{ fontSize: '0.82rem' }}>
-                                            {c.servicios.length ? (
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                                                    {c.servicios.map((s) => <span key={s.id} className="cli-servicio">{s.name}</span>)}
-                                                </div>
-                                            ) : <span style={{ color: 'var(--text-muted)' }}>Sin servicios</span>}
-                                        </td>
-                                        {puedeEditar && (
-                                            <td data-label="">
-                                                <button className="btn btn-secondary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.82rem' }} onClick={() => abrir(c)}>Editar</button>
-                                            </td>
-                                        )}
-                                    </tr>
-                                ))}
-                                {!visibles.length && (
-                                    <tr><td colSpan={columnas} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                                        {datos.clientes.length ? 'Ningún cliente coincide con la búsqueda.' : 'Todavía no hay clientes cargados.'}
-                                    </td></tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                            ))}
+                            {!visibles.length && (
+                                <tr role="row"><td role="cell" className="cli-c-sin-resultados">
+                                    {datos.clientes.length ? 'Ningún cliente coincide con la búsqueda.' : 'Todavía no hay clientes cargados.'}
+                                </td></tr>
+                            )}
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
