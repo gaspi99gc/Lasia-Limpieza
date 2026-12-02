@@ -40,6 +40,7 @@ function NavIcon({ name }) {
         compras: <><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /><path d="M3 4h2l2.2 10.5a1 1 0 0 0 1 .8h9.8a1 1 0 0 0 1-.76L21 7H7" /></>,
         maquinaria: <><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></>,
         servicios: <><path d="M12 21s-6-4.35-6-10a6 6 0 1 1 12 0c0 5.65-6 10-6 10Z" /><circle cx="12" cy="11" r="2.5" /></>,
+        clientes: <><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M9 7h2" /><path d="M13 7h2" /><path d="M9 11h2" /><path d="M13 11h2" /><path d="M10 21v-4h4v4" /></>,
         pagos: <><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M6 15h4" /></>,
         legales: <><path d="M12 3v18" /><path d="M6 7h12" /><path d="M5 7l-2 6a3 3 0 0 0 6 0z" /><path d="M19 7l-2 6a3 3 0 0 0 6 0z" /><path d="M8 21h8" /></>,
         solicitudPersonal: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6" /><path d="M22 11h-6" /></>,
@@ -119,6 +120,7 @@ export default function MainLayout({ children }) {
                         { href: '/config?tab=supervisors', label: 'Supervisores', icon: 'supervisors', active: pathname === '/config' && (!tabParam || tabParam === 'supervisors') },
                         { href: '/config?tab=services', label: 'Servicios', icon: 'servicios', active: pathname === '/config' && tabParam === 'services' },
                         { href: '/mapa-servicios', label: 'Mapa de Servicios', icon: 'servicios', active: pathname === '/mapa-servicios' },
+                        { href: '/clientes', label: 'Clientes', icon: 'clientes', active: pathname === '/clientes' },
                         // Insumos se gestiona solo desde Compras (/compras/insumos, con precio). Link viejo sin precio ocultado.
                         // { href: '/config?tab=supplies', label: 'Insumos', icon: 'supply', active: pathname === '/config' && tabParam === 'supplies' },
                         { href: '/informe-fichada', label: 'Informe de Fichada', icon: 'informe', active: pathname === '/informe-fichada' },
@@ -178,6 +180,7 @@ export default function MainLayout({ children }) {
                     items: [
                         { href: '/compras/servicios', label: 'Servicios', icon: 'servicios', active: pathname === '/compras/servicios' },
                         { href: '/mapa-servicios', label: 'Mapa de Servicios', icon: 'servicios', active: pathname === '/mapa-servicios' },
+                        { href: '/clientes', label: 'Clientes', icon: 'clientes', active: pathname === '/clientes' },
                     ],
                 },
                 {
@@ -213,6 +216,7 @@ export default function MainLayout({ children }) {
                     items: [
                         { href: '/operaciones/servicios', label: 'Servicios', icon: 'servicios', active: pathname === '/operaciones/servicios' },
                         { href: '/mapa-servicios', label: 'Mapa de Servicios', icon: 'servicios', active: pathname === '/mapa-servicios' },
+                        { href: '/clientes', label: 'Clientes', icon: 'clientes', active: pathname === '/clientes' },
                         { href: '/compras/maquinaria', label: 'Maquinaria', icon: 'maquinaria', active: pathname === '/compras/maquinaria' },
                         { href: '/jefe-operativo/pedidos', label: 'Pedidos de Insumos', icon: 'supply', active: pathname === '/jefe-operativo/pedidos' },
                     ],
@@ -303,6 +307,7 @@ export default function MainLayout({ children }) {
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
                         // Arman las nóminas de la documentación que se manda a los clientes.
                         { href: '/vencimientos', label: 'Documentación mensual', icon: 'calendario', active: pathname.startsWith('/vencimientos') },
+                        { href: '/clientes', label: 'Clientes', icon: 'clientes', active: pathname === '/clientes' },
                         { href: '/informe-fichada', label: 'Informe de Fichada', icon: 'informe', active: pathname === '/informe-fichada' },
                         { href: '/visitas-supervisor', label: 'Visitas por Supervisor', icon: 'informe', active: pathname === '/visitas-supervisor' },
                         { href: '/mi-panel/informes', label: 'Informes', icon: 'informe', active: pathname === '/mi-panel/informes' },
