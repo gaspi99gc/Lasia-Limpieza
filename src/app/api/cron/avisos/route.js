@@ -5,7 +5,8 @@ import { avisosVencimientos } from '@/lib/avisos-vencimientos';
 import { avisosCobrosVacaciones } from '@/lib/avisos-cobros-vacaciones';
 import { supervisoresPorServicio } from '@/lib/supervisores-servicio';
 import {
-    AVISOS_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtHora, hoyArgentina, sumarDias,
+    AVISOS_DIAS_ANTES, CONFIRMAR_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtHorario, hoyArgentina,
+    sumarDias, textoAvisoConfirmar,
 } from '@/lib/trabajos';
 
 // Avisos automaticos de los trabajos programados y de los vencimientos de
@@ -15,11 +16,15 @@ import {
 // porque Vercel lo interpreta en UTC, y 11 UTC son las 8 de Argentina. En el
 // plan Hobby puede salir en cualquier momento de esa hora (8 a 8:59).
 //
-// Manda dos clases de aviso:
+// Manda tres clases de aviso:
 //   - Para coordinar (sprint 3): trabajos SIN COORDINAR, 7 y 2 dias antes, a
 //     Operaciones (con el boton "Coordinar") y a los supervisores.
 //   - La vispera (sprint 5): trabajos YA COORDINADOS, el dia anterior, a
 //     Operaciones y a los supervisores, con quienes van. Solo informa.
+//   - Para confirmar (novedades mensuales, 2026-12): el dia DESPUES de un
+//     trabajo que nadie confirmo, solo a Operaciones, con el boton
+//     "Confirmar". Se guarda con dias_antes = -1 y sale una sola vez: si
+//     nadie confirma, queda en "Para confirmar" de la pantalla.
 //
 // Los supervisores son los del servicio segun el operativo (desde el
 // 2026-11-18, ver src/lib/supervisores-servicio.js) mas el que se haya elegido
@@ -70,7 +75,7 @@ function armarAvisoCoordinar(t, dias, { paraOperaciones }) {
 
     return {
         titulo: dias <= 2 ? `⚠ ${cuando} y sin coordinar: ${t.titulo}` : `${cuando}: ${t.titulo}`,
-        cuerpo: [t.services?.name, `${diaSemana} ${d}/${m}`, fmtHora(t.hora_inicio), gente].filter(Boolean).join(' · '),
+        cuerpo: [t.services?.name, `${diaSemana} ${d}/${m}`, fmtHorario(t.hora_inicio, t.hora_fin), gente].filter(Boolean).join(' · '),
         // A Operaciones la lleva directo a coordinar ese trabajo. Tocar la
         // notificacion o el boton hace lo mismo: el service worker abre `url`.
         url: paraOperaciones ? `/trabajos?coordinar=${t.id}` : '/trabajos',
@@ -97,9 +102,28 @@ function armarAvisoVispera(t) {
 
     return {
         titulo: `Mañana: ${t.titulo}`,
-        cuerpo: [t.services?.name, fmtHora(t.hora_inicio), van].filter(Boolean).join(' · '),
+        cuerpo: [t.services?.name, fmtHorario(t.hora_inicio, t.hora_fin), van].filter(Boolean).join(' · '),
         url: '/trabajos',
         acciones: [],
+        tag: `trabajo-${t.id}`,
+        requiereAccion: true,
+    };
+}
+
+// "¿Salió como estaba previsto? Evento" / "CASAS DE CATAMARCA · ayer 13 a 17 h · 2 operarios"
+// Solo a Operaciones: son las que confirman. El boton abre la ventana para
+// confirmar de un toque o corregir.
+function armarAvisoConfirmar(t) {
+    return {
+        ...textoAvisoConfirmar({
+            titulo: t.titulo,
+            servicio: t.services?.name || 'Sin servicio',
+            hora_inicio: t.hora_inicio,
+            hora_fin: t.hora_fin,
+            asignados: t.trabajos_operarios?.[0]?.count || 0,
+        }),
+        url: `/trabajos?confirmar=${t.id}`,
+        acciones: [{ action: 'confirmar', title: 'Confirmar' }],
         tag: `trabajo-${t.id}`,
         requiereAccion: true,
     };
@@ -135,24 +159,33 @@ async function avisosTrabajos(hoy) {
     const [
         { data: pendientes, error: errPend },
         { data: deManana, error: errManana },
+        { data: deAyer, error: errAyer },
     ] = await Promise.all([
         supabase
             .from('trabajos_programados')
-            .select('id, titulo, fecha, hora_inicio, operarios_necesarios, service_id, services:service_id (name), supervisors:supervisor_id (app_user_id), trabajos_operarios (count)')
+            .select('id, titulo, fecha, hora_inicio, hora_fin, operarios_necesarios, service_id, services:service_id (name), supervisors:supervisor_id (app_user_id), trabajos_operarios (count)')
             .is('anulado_at', null)
             .eq('estado', 'pendiente')
             .gte('fecha', hoy)
             .lte('fecha', sumarDias(hoy, Math.max(...AVISOS_DIAS_ANTES))),
         supabase
             .from('trabajos_programados')
-            .select('id, titulo, fecha, hora_inicio, operarios_necesarios, service_id, services:service_id (name), supervisors:supervisor_id (app_user_id), trabajos_operarios (employees:employee_id (nombre, apellido))')
+            .select('id, titulo, fecha, hora_inicio, hora_fin, operarios_necesarios, service_id, services:service_id (name), supervisors:supervisor_id (app_user_id), trabajos_operarios (employees:employee_id (nombre, apellido))')
             .is('anulado_at', null)
             .eq('estado', 'coordinado')
             .eq('fecha', manana),
+        // Los de ayer que nadie confirmo (estado 'hecho' = confirmado).
+        supabase
+            .from('trabajos_programados')
+            .select('id, titulo, fecha, hora_inicio, hora_fin, operarios_necesarios, service_id, services:service_id (name), trabajos_operarios (count)')
+            .is('anulado_at', null)
+            .in('estado', ['pendiente', 'coordinado'])
+            .eq('fecha', sumarDias(hoy, CONFIRMAR_DIAS_ANTES)),
     ]);
     if (errPend) throw errPend;
     if (errManana) throw errManana;
-    const revisados = (pendientes?.length || 0) + (deManana?.length || 0);
+    if (errAyer) throw errAyer;
+    const revisados = (pendientes?.length || 0) + (deManana?.length || 0) + (deAyer?.length || 0);
 
     // Que aviso le toca hoy a cada trabajo.
     //
@@ -162,6 +195,8 @@ async function avisosTrabajos(hoy) {
     // 7 queda como omitido.
     //
     // Coordinados para mañana: la vispera.
+    //
+    // Sin confirmar de ayer: el de confirmar.
     const tocan = [];
     for (const t of pendientes || []) {
         const dias = diasEntre(hoy, t.fecha);
@@ -172,6 +207,9 @@ async function avisosTrabajos(hoy) {
     }
     for (const t of deManana || []) {
         tocan.push({ t, dias: VISPERA_DIAS_ANTES, tipo: 'vispera', diasAntes: VISPERA_DIAS_ANTES, salteados: [] });
+    }
+    for (const t of deAyer || []) {
+        tocan.push({ t, dias: CONFIRMAR_DIAS_ANTES, tipo: 'confirmar', diasAntes: CONFIRMAR_DIAS_ANTES, salteados: [] });
     }
 
     if (!tocan.length) return { revisados, recuperados: nRecuperados, avisos: [] };
@@ -185,16 +223,18 @@ async function avisosTrabajos(hoy) {
     // habilitados: alguien dado de baja puede seguir teniendo el celular
     // suscripto.
     //
-    // Un trabajo esta sin coordinar o coordinado, no las dos cosas: el id
-    // alcanza para encontrar que le tocaba.
+    // Cada trabajo esta en una sola de las tres listas (sin coordinar desde
+    // hoy, coordinado de mañana, sin confirmar de ayer): el id alcanza para
+    // encontrar que le tocaba.
     const porTrabajo = new Map(tocan.map((x) => [x.t.id, x]));
 
     // Si el operativo no se puede leer, el aviso sale igual a Operaciones y
     // al supervisor elegido a mano: mejor un aviso sin el supervisor del
-    // servicio que ninguno.
+    // servicio que ninguno. El de confirmar no va a supervisores.
+    const conSupervisor = tocan.filter((x) => x.tipo !== 'confirmar');
     let delOperativo = new Map();
     try {
-        delOperativo = await supervisoresPorServicio(supabase, tocan.map((x) => x.t.service_id));
+        if (conSupervisor.length) delOperativo = await supervisoresPorServicio(supabase, conSupervisor.map((x) => x.t.service_id));
     } catch (e) {
         console.error('No se pudo leer el supervisor de cada servicio del operativo:', e?.message || e);
     }
@@ -202,7 +242,7 @@ async function avisosTrabajos(hoy) {
         ...(delOperativo.get(t.service_id) || []).map((s) => s.app_user_id),
         t.supervisors?.app_user_id,
     ].filter(Boolean))];
-    const supervisoresIds = [...new Set(tocan.flatMap((x) => supervisoresDe(x.t)))];
+    const supervisoresIds = [...new Set(conSupervisor.flatMap((x) => supervisoresDe(x.t)))];
     const [
         { data: fallidos, error: errFallidos },
         { data: ops, error: errOps },
@@ -286,7 +326,9 @@ async function avisosTrabajos(hoy) {
 
     const resultados = [];
     for (const { avisoId, t, dias, tipo, diasAntes } of aMandar) {
-        const alSupervisor = supervisoresDe(t).filter((id) => supervisoresActivos.has(id) && !operaciones.includes(id));
+        // El de confirmar no va al supervisor: no confirma.
+        const alSupervisor = tipo === 'confirmar' ? []
+            : supervisoresDe(t).filter((id) => supervisoresActivos.has(id) && !operaciones.includes(id));
         const conBoton = esPrueba(t) ? [...operaciones, ...adminIds] : operaciones;
         const destinatarios = [...conBoton, ...alSupervisor];
 
@@ -298,10 +340,13 @@ async function avisosTrabajos(hoy) {
             }
             // Para coordinar, dos envios porque el mensaje no es el mismo:
             // Operaciones recibe el boton y el supervisor no. La vispera es
-            // igual para todos.
+            // igual para todos. El de confirmar, solo a los del boton.
+            const nada = Promise.resolve({ enviados: 0, fallidos: 0, limpiados: 0 });
             const [rOps, rSup] = await Promise.all(tipo === 'vispera'
-                ? [enviarA(destinatarios, armarAvisoVispera(t)), Promise.resolve({ enviados: 0, fallidos: 0, limpiados: 0 })]
-                : [
+                ? [enviarA(destinatarios, armarAvisoVispera(t)), nada]
+                : tipo === 'confirmar'
+                    ? [enviarA(conBoton, armarAvisoConfirmar(t)), nada]
+                    : [
                     enviarA(conBoton, armarAvisoCoordinar(t, dias, { paraOperaciones: true })),
                     enviarA(alSupervisor, armarAvisoCoordinar(t, dias, { paraOperaciones: false })),
                 ]);
