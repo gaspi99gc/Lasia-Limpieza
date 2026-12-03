@@ -78,12 +78,12 @@ export function minutosTrabajo(horaInicio, horaFin) {
     return fin > ini ? fin - ini : fin + 1440 - ini;
 }
 
-// 240 -> '4 h'; 330 -> '5 h 30 min'; 45 -> '45 min'.
+// 240 -> '4 h'; 330 -> '5 h 30 min'; 45 -> '45 min'; 0 -> '0 h'.
 export function fmtDuracion(minutos) {
     if (minutos === null || minutos === undefined) return '';
     const h = Math.floor(minutos / 60);
     const m = minutos % 60;
-    if (!h) return `${m} min`;
+    if (!h && m) return `${m} min`;
     return m ? `${h} h ${m} min` : `${h} h`;
 }
 
@@ -103,6 +103,22 @@ function horaCorta(hora) {
 export function fmtHorario(horaInicio, horaFin) {
     if (!horaInicio) return '';
     return `${horaCorta(horaInicio)} a ${horaFin ? horaCorta(horaFin) : '?'} h`;
+}
+
+// Confirmado de verdad: 'hecho' y con el horario completo. Antes de que
+// existiera confirmar se marcaba "hecho" sin hora de fin (el trabajo 15, por
+// ejemplo): esos no se pueden facturar, asi que cuentan como sin confirmar
+// hasta que Operaciones les complete la hora.
+export function estaConfirmado(t) {
+    return t?.estado === 'hecho' && Boolean(t.hora_inicio && t.hora_fin);
+}
+
+// Un operario dado de baja no se asigna a un trabajo que viene. Pero al
+// confirmar uno que ya paso, si la baja fue ese dia o despues, si fue: se
+// anota para que sus horas se facturen.
+export function operarioDisponible(emp, fechaTrabajo = null) {
+    if (!emp?.fecha_baja) return true;
+    return Boolean(fechaTrabajo) && String(emp.fecha_baja).slice(0, 10) >= String(fechaTrabajo).slice(0, 10);
 }
 
 // Un trabajo se confirma desde su dia en adelante, nunca antes. Uno ya

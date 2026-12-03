@@ -4,7 +4,7 @@
 //
 // Funciones puras: las usan la API y la pantalla. Imports relativos (no '@/')
 // para que los tests de node las puedan cargar.
-import { fmtFecha, fmtHorario, horasDecimal, minutosTrabajo } from './trabajos.js';
+import { estaConfirmado, fmtFecha, fmtHorario, horasDecimal, minutosTrabajo } from './trabajos.js';
 
 const MES_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -56,11 +56,12 @@ const porFechaYHora = (a, b) => a.fecha.localeCompare(b.fecha) || a.desde.locale
  * Arma el mes. trabajos: los del mes (por fecha), no anulados, con
  * operarios = nombres de los asignados.
  *
- * - Confirmados (estado 'hecho'): agrupados por servicio, que se ordenan por
- *   nombre; los trabajos, por fecha. Suman en el total.
- * - Sin confirmar: pendientes o coordinados de fecha anterior a hoy. Aparte y
- *   sin sumar: el director no tiene que ver horas de algo que no se sabe si se
- *   hizo, pero tampoco perderlo de vista.
+ * - Confirmados (estaConfirmado: 'hecho' con horario completo): agrupados por
+ *   servicio, que se ordenan por nombre; los trabajos, por fecha. Suman en el
+ *   total.
+ * - Sin confirmar: los demas de fecha anterior a hoy, incluidos los "hecho"
+ *   viejos sin hora de fin. Aparte y sin sumar: el director no tiene que ver
+ *   horas de algo que no se sabe si se hizo, pero tampoco perderlo de vista.
  * - Cancelados y los de hoy en adelante sin confirmar no aparecen.
  */
 export function armarNovedades(trabajos, hoy) {
@@ -69,14 +70,14 @@ export function armarNovedades(trabajos, hoy) {
     let totalMinutos = 0;
 
     for (const t of trabajos || []) {
-        if (t.estado === 'hecho') {
+        if (estaConfirmado(t)) {
             const f = aFila(t, true);
             const s = servicios.get(t.service_id) || { service_id: t.service_id, nombre: f.servicio, minutos: 0, trabajos: [] };
             s.trabajos.push(f);
             s.minutos += f.minutosTotales || 0;
             totalMinutos += f.minutosTotales || 0;
             servicios.set(t.service_id, s);
-        } else if ((t.estado === 'pendiente' || t.estado === 'coordinado') && String(t.fecha) < hoy) {
+        } else if (t.estado !== 'cancelado' && String(t.fecha) < hoy) {
             sinConfirmar.push(aFila(t, false));
         }
     }

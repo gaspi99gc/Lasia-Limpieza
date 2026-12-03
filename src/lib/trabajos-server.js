@@ -2,7 +2,7 @@ import { supabase } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/authCookie';
 import { getSupervisorScope } from '@/lib/apiAuth';
 import { esTrabajoDelSupervisor, supervisoresPorServicio } from '@/lib/supervisores-servicio';
-import { nombreOperario } from '@/lib/trabajos';
+import { fmtFecha, nombreOperario, operarioDisponible } from '@/lib/trabajos';
 
 // Lo que comparten las rutas de trabajos programados del lado del servidor.
 
@@ -59,14 +59,16 @@ export async function filtroDelSupervisor(request, serviceIds) {
  * coordinar y confirmar.
  *
  * A los que entran se les exige existir y estar activos: no se asigna a
- * alguien dado de baja. Los que ya estaban no se tocan aunque despues les
- * hayan dado la baja: sacarlos es decision de Operaciones.
+ * alguien dado de baja. Al confirmar un trabajo que ya paso se pasa
+ * `fechaTrabajo`: entonces tambien entra quien tuvo la baja ese dia o despues,
+ * porque si fue (ver operarioDisponible). Los que ya estaban no se tocan
+ * aunque despues les hayan dado la baja: sacarlos es decision de Operaciones.
  *
  * No escribe el historial: devuelve los asientos (operario_agregado /
  * operario_quitado) para que la ruta los sume a los suyos. { error } si alguno
  * de los que entran no sirve; en ese caso no se cambio nada.
  */
-export async function reemplazarOperarios(trabajoId, elegidos, quien) {
+export async function reemplazarOperarios(trabajoId, elegidos, quien, { fechaTrabajo = null } = {}) {
     const { data: actuales, error: errActuales } = await supabase
         .from('trabajos_operarios')
         .select('employee_id')
@@ -88,7 +90,13 @@ export async function reemplazarOperarios(trabajoId, elegidos, quien) {
     for (const e of agregar) {
         const emp = porId.get(e);
         if (!emp) return { error: 'Uno de los operarios no existe en el legajo.' };
-        if (emp.fecha_baja) return { error: `${nombreOperario(emp)} está dado de baja.` };
+        if (!operarioDisponible(emp, fechaTrabajo)) {
+            return {
+                error: fechaTrabajo
+                    ? `${nombreOperario(emp)} ya estaba dado de baja el ${fmtFecha(fechaTrabajo)}.`
+                    : `${nombreOperario(emp)} está dado de baja.`,
+            };
+        }
     }
 
     if (agregar.length) {

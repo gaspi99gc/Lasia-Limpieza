@@ -34,8 +34,11 @@ const patron = (palabra) => [...palabra].map((c) => VARIANTES[c] || c).join('');
  * @param {boolean} opciones.porDni       también por DNI, y lo devuelve: la
  *                                        nómina de Documentación mensual se
  *                                        arma con el DNI en la mano
+ * @param {string}  opciones.activosAl    'YYYY-MM-DD': también los que tuvieron
+ *                                        la baja ese día o después (confirmar
+ *                                        quién fue a un trabajo que ya pasó)
  */
-export async function buscarOperarios(q, { servicioId = null, incluirBajas = false, porDni = false } = {}) {
+export async function buscarOperarios(q, { servicioId = null, incluirBajas = false, porDni = false, activosAl = null } = {}) {
     // Solo letras, numeros y espacios: lo que va a la consulta no puede traer
     // comas ni parentesis que rompan el filtro.
     const palabras = normalizeText(q || '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
@@ -44,7 +47,10 @@ export async function buscarOperarios(q, { servicioId = null, incluirBajas = fal
     let consulta = supabase
         .from('employees')
         .select(`id, nombre, apellido, legajo, servicio_id, fecha_baja, ${porDni ? 'dni, ' : ''}services:servicio_id (name)`);
-    if (!incluirBajas) consulta = consulta.is('fecha_baja', null);
+    // La fecha va a la consulta: solo se acepta con el formato exacto.
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(activosAl || '') ? activosAl : null;
+    if (!incluirBajas && desde) consulta = consulta.or(`fecha_baja.is.null,fecha_baja.gte.${desde}`);
+    else if (!incluirBajas) consulta = consulta.is('fecha_baja', null);
     // Cada palabra tiene que estar en el apellido, el nombre o el legajo (o en
     // el DNI, si se pidió: la columna es texto, así que va con like).
     for (const p of palabras) {

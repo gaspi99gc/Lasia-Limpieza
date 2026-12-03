@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
-import { ESTADO_LABEL, HORA_RE, fmtFecha, fmtHora, fmtHorario, nombreOperario } from '@/lib/trabajos';
+import { ESTADO_LABEL, HORA_RE, estaConfirmado, fmtFecha, fmtHora, fmtHorario, nombreOperario } from '@/lib/trabajos';
 import { ROLES_ESCRITURA, ROLES_LECTURA, filtroDelSupervisor, quienEs, registrarHistorial } from '@/lib/trabajos-server';
 
 // Trabajos especiales agendados: limpieza de vidrios, tanques, pisos.
@@ -85,10 +85,11 @@ export async function GET(request) {
         }));
 
         // Por defecto no se muestran los terminados: la pantalla es "que viene",
-        // no un historico. Se piden aparte con ?historico=1.
+        // no un historico. Se piden aparte con ?historico=1. Un "hecho" viejo
+        // sin hora de fin no esta terminado: falta confirmarlo con la hora.
         const visibles = incluirHechos
             ? filas
-            : filas.filter((t) => t.estado !== 'hecho' && t.estado !== 'cancelado');
+            : filas.filter((t) => !estaConfirmado(t) && t.estado !== 'cancelado');
 
         return Response.json(visibles);
     } catch (error) {

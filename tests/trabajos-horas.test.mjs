@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     minutosTrabajo, fmtDuracion, horasDecimal, fmtHorario, puedeConfirmar,
-    textoAvisoConfirmar, CONFIRMAR_DIAS_ANTES, ESTADO_LABEL, HORA_RE,
+    textoAvisoConfirmar, CONFIRMAR_DIAS_ANTES, ESTADO_LABEL, HORA_RE, estaConfirmado, operarioDisponible,
 } from '../src/lib/trabajos.js';
 
 test('minutosTrabajo: mismo día, con segundos, y cruzando la medianoche', () => {
@@ -58,4 +58,22 @@ test('constantes: aviso del día siguiente, etiqueta y formato de hora', () => {
     assert.ok(HORA_RE.test('23:59'));
     assert.ok(!HORA_RE.test('24:00'));
     assert.ok(!HORA_RE.test('8:00'));
+});
+
+test('fmtDuracion(0) dice "0 h", no "0 min"', () => {
+    assert.equal(fmtDuracion(0), '0 h');
+});
+
+test('estaConfirmado: hecho y con horario completo; un "hecho" viejo sin hora de fin no cuenta', () => {
+    assert.equal(estaConfirmado({ estado: 'hecho', hora_inicio: '08:00:00', hora_fin: '12:00:00' }), true);
+    assert.equal(estaConfirmado({ estado: 'hecho', hora_inicio: '08:00:00', hora_fin: null }), false);
+    assert.equal(estaConfirmado({ estado: 'coordinado', hora_inicio: '08:00:00', hora_fin: '12:00:00' }), false);
+});
+
+test('operarioDisponible: activo siempre; dado de baja solo si fue el día del trabajo o después', () => {
+    assert.equal(operarioDisponible({ fecha_baja: null }), true);
+    assert.equal(operarioDisponible({ fecha_baja: '2026-11-20' }), false);
+    assert.equal(operarioDisponible({ fecha_baja: '2026-11-20' }, '2026-11-16'), true);
+    assert.equal(operarioDisponible({ fecha_baja: '2026-11-16' }, '2026-11-16'), true);
+    assert.equal(operarioDisponible({ fecha_baja: '2026-11-10' }, '2026-11-16'), false);
 });

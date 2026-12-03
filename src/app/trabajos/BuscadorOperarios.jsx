@@ -15,8 +15,10 @@ const MIN_LETRAS_BUSQUEDA = 3;
  * - elegidos: [{ id, nombre }] ya elegidos, para no ofrecerlos de nuevo.
  * - onAgregar(fila): la fila del servidor ({ id, nombre, apellido, legajo, ... }).
  * - lleno: oculta el campo (coordinar, con el cupo completo).
+ * - activosAl: 'YYYY-MM-DD'. Confirmar un trabajo que ya paso: tambien trae a
+ *   quien tuvo la baja ese dia o despues (si fue, se anota).
  */
-export default function BuscadorOperarios({ serviceId, elegidos, onAgregar, disabled = false, lleno = false, autoFocus = false }) {
+export default function BuscadorOperarios({ serviceId, elegidos, onAgregar, disabled = false, lleno = false, autoFocus = false, activosAl = null }) {
     const [busqueda, setBusqueda] = useState('');
     // La ultima respuesta, con la busqueda que la pidio: si no coincide con lo
     // que hay escrito ahora, todavia se esta buscando.
@@ -31,7 +33,8 @@ export default function BuscadorOperarios({ serviceId, elegidos, onAgregar, disa
         const ctrl = new AbortController();
         // Se espera a que se deje de escribir un momento: no una consulta por letra.
         const espera = setTimeout(() => {
-            fetch(`/api/trabajos-programados/operarios?q=${encodeURIComponent(consulta)}&service_id=${serviceId || ''}`, {
+            const fecha = activosAl ? `&fecha=${encodeURIComponent(String(activosAl).slice(0, 10))}` : '';
+            fetch(`/api/trabajos-programados/operarios?q=${encodeURIComponent(consulta)}&service_id=${serviceId || ''}${fecha}`, {
                 credentials: 'include',
                 signal: ctrl.signal,
             })
@@ -46,7 +49,7 @@ export default function BuscadorOperarios({ serviceId, elegidos, onAgregar, disa
                 });
         }, 250);
         return () => { clearTimeout(espera); ctrl.abort(); };
-    }, [consulta, alcanza, serviceId]);
+    }, [consulta, alcanza, serviceId, activosAl]);
 
     const idsElegidos = useMemo(() => new Set(elegidos.map((e) => e.id)), [elegidos]);
 

@@ -48,7 +48,8 @@ export async function POST(request) {
         // confirma nada.
         let asientosOperarios = [];
         if (body.operarios !== undefined) {
-            const r = await reemplazarOperarios(id, v.operarios, quien);
+            // Con la fecha del trabajo: quien tuvo la baja ese dia o despues, fue.
+            const r = await reemplazarOperarios(id, v.operarios, quien, { fechaTrabajo: t.fecha });
             if (r.error) return Response.json({ error: r.error }, { status: 400 });
             asientosOperarios = r.asientos;
         }
