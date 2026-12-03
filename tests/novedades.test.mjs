@@ -49,11 +49,11 @@ test('armarNovedades: sin confirmar viejo sin hora de fin, y orden por fecha den
 test('filasExcel: columnas y horas en decimal', () => {
     const n = armarNovedades([t({
         id: 1, fecha: '2026-12-19', estado: 'hecho', hora_fin: '17:30:00', service_id: 7, servicio_nombre: 'C',
-        confirmado_por: 'Silvina Díaz', confirmado_at: '2027-01-02T13:00:00Z',
+        confirmado_por: 'Laura Gómez', confirmado_at: '2027-01-02T13:00:00Z',
     })], '2027-01-02');
     assert.deepEqual(filasExcel(n)[0], {
         Servicio: 'C', Fecha: '19/12/2026', Trabajo: 'Evento', Desde: '13:00', Hasta: '17:30', Operarios: 2, Nombres: 'Ana, Pedro',
-        'Horas por operario': 4.5, 'Horas totales': 9, Estado: 'Confirmado', 'Confirmado por': 'Silvina Díaz', 'Confirmado el': '02/01/2027',
+        'Horas por operario': 4.5, 'Horas totales': 9, Estado: 'Confirmado', 'Confirmado por': 'Laura Gómez', 'Confirmado el': '02/01/2027',
     });
 });
 

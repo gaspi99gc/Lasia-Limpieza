@@ -5,7 +5,7 @@ import { buscarOperarios } from '@/lib/buscar-operarios';
 // Buscar operarios del legajo activo (sin fecha de baja) para coordinar un
 // trabajo. Solo para quien coordina: Operaciones y admin.
 //
-// GET ?q=acosta maria&service_id=12[&fecha=2026-11-16]
+// GET ?q=perez juan&service_id=12[&fecha=2026-11-16]
 //
 // Con `fecha` (confirmar quién fue a un trabajo que ya pasó) también vienen
 // los que tuvieron la baja ese día o después: si fueron, se anotan.
