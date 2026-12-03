@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import MainLayout from '@/components/MainLayout';
-import { getSessionUser } from '@/lib/session';
 import { notify } from '@/lib/toast';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 
@@ -38,10 +37,14 @@ const LICENCIA_LABEL = {
     paternidad: 'PAT', psiquiatrica: 'PSI', sin_goce: 'S/G',
 };
 
-const IMPORT_ROLES = ['operaciones', 'admin'];
+// La pantalla es para mirar y bajar el Excel. El operativo se carga con
+// scripts/actualizar_operativo.mjs, que ademas actualiza el servicio del legajo
+// y usa la tabla de servicios revisada a mano: el boton "Subir operativo del
+// dia" (POST /api/operativo/import) emparejaba los servicios solo y se
+// equivocaba, y en produccion pisaba lo cargado. Se saco el 2026-12-03, cuando
+// la pantalla paso a produccion para admin.
 
 export default function OperativoPage() {
-    const [role, setRole] = useState(null);
     const [dateFrom, setDateFrom] = useState(() => addDaysStr(todayAR(), -2));
     const [dateTo, setDateTo] = useState(() => addDaysStr(todayAR(), 11));
     const [activePreset, setActivePreset] = useState('2sem');
@@ -52,15 +55,10 @@ export default function OperativoPage() {
     const [busqueda, setBusqueda] = useState('');
     const [supervisorFiltro, setSupervisorFiltro] = useState('');
     const [colapsados, setColapsados] = useState(() => new Set());
-    const [importando, setImportando] = useState(false);
-    const [resumenImport, setResumenImport] = useState(null);
-    const fileRef = useRef(null);
     // Faltas del rango, solo para pintarlas sobre la grilla. Se registran en la
     // pantalla /faltas, que es donde trabaja Operaciones.
     const [faltas, setFaltas] = useState([]);
     const hoyStr = todayAR();
-
-    useEffect(() => { setRole(getSessionUser()?.role || null); }, []);
 
     const cargarFaltas = async (from, to) => {
         const f = await fetch(`/api/operativo/faltas?desde=${from}&hasta=${to}`, { credentials: 'include' })
@@ -224,27 +222,6 @@ export default function OperativoPage() {
         });
     };
 
-    const subirArchivo = async (file) => {
-        if (!file) return;
-        setImportando(true);
-        setResumenImport(null);
-        try {
-            const fd = new FormData();
-            fd.append('file', file);
-            const res = await fetch('/api/operativo/import', { method: 'POST', body: fd, credentials: 'include' });
-            const json = await res.json().catch(() => ({}));
-            if (!res.ok) { notify.error(json.error || 'No se pudo importar el archivo.'); return; }
-            setResumenImport(json);
-            notify.success(`Operativo importado: ${json.puestos} puestos, ${json.celdas} celdas (${fmtDM(json.desde)} al ${fmtDM(json.hasta)}).`);
-            cargar(dateFrom, dateTo);
-        } catch {
-            notify.error('Error de red al importar.');
-        } finally {
-            setImportando(false);
-            if (fileRef.current) fileRef.current.value = '';
-        }
-    };
-
     const exportarExcel = async () => {
         if (!data || !grupos.length) { notify.error('No hay datos para exportar.'); return; }
         const XLSX = await import('xlsx');
@@ -272,8 +249,6 @@ export default function OperativoPage() {
     const horasDesactualizado = data?.ultimaImportacion
         ? (Date.now() - new Date(data.ultimaImportacion).getTime()) / 3600000
         : null;
-
-    const puedeImportar = IMPORT_ROLES.includes(role);
 
     const thFecha = (f) => (
         <th
@@ -307,42 +282,19 @@ export default function OperativoPage() {
                             background: horasDesactualizado > 26 ? 'rgba(245,158,11,0.15)' : 'rgba(34,197,94,0.12)',
                             color: horasDesactualizado > 26 ? '#b45309' : '#15803d', fontWeight: 600,
                         }}>
-                            Último archivo subido: {new Date(data.ultimaImportacion).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} hs
+                            Operativo cargado el {new Date(data.ultimaImportacion).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} h
                             {horasDesactualizado > 26 ? ' · puede estar desactualizado' : ''}
                         </span>
                     ) : !loading && (
                         <span style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem', borderRadius: '999px', background: 'rgba(245,158,11,0.15)', color: '#b45309', fontWeight: 600 }}>
-                            Todavía no se importó ningún operativo
+                            Todavía no se cargó ningún operativo
                         </span>
                     )}
                     <div style={{ flex: 1 }} />
-                    {puedeImportar && (
-                        <>
-                            <input ref={fileRef} type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={e => subirArchivo(e.target.files?.[0])} />
-                            <button className="btn btn-primary" disabled={importando} onClick={() => fileRef.current?.click()}>
-                                {importando ? 'Importando…' : '📥 Subir operativo del día'}
-                            </button>
-                        </>
-                    )}
                     {data && grupos.length > 0 && (
                         <button className="btn btn-secondary" onClick={exportarExcel}>📤 Exportar Excel</button>
                     )}
                 </div>
-
-                {/* Resumen del ultimo import de esta sesion */}
-                {resumenImport && (
-                    <div className="card" style={{ padding: '1rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
-                        <strong>{resumenImport.archivo}</strong> importado: {resumenImport.puestos} puestos
-                        ({resumenImport.puestosNuevos} nuevos, {resumenImport.puestosDesactivados} dados de baja del operativo),
-                        {' '}{resumenImport.celdas} celdas del {fmtDM(resumenImport.desde)} al {fmtDM(resumenImport.hasta)}.
-                        {(resumenImport.sinMatchEmpleados?.length > 0 || resumenImport.sinMatchServicios?.length > 0) && (
-                            <div style={{ marginTop: '0.5rem', color: '#b45309' }}>
-                                {resumenImport.sinMatchEmpleados?.length > 0 && <div>Operarios sin match con la base: {resumenImport.sinMatchEmpleados.join(' · ')}</div>}
-                                {resumenImport.sinMatchServicios?.length > 0 && <div>Servicios sin match: {resumenImport.sinMatchServicios.join(' · ')}</div>}
-                            </div>
-                        )}
-                    </div>
-                )}
 
                 {/* Filtros */}
                 <div className="card" style={{ marginBottom: '1rem', padding: '1rem', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end' }}>

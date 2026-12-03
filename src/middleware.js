@@ -118,9 +118,10 @@ const HOME_BY_ROLE = {
 };
 
 const ALLOWED_PREFIXES_BY_ROLE = {
-    // '/operativo' es SOLO de admin (2026-10-21): la usa el usuario para ver el
-    // operativo que se importa del Excel. Operaciones y la jefa operativa la van
-    // a usar cuando se arme el flujo de carga en la app; hasta entonces no la ven.
+    // '/operativo' es SOLO de admin (2026-10-21), y desde el 2026-12-03 tambien
+    // en produccion: la usa el usuario para ver el operativo cargado. Operaciones
+    // y la jefa operativa la van a usar cuando se arme el flujo de carga en la
+    // app; hasta entonces no la ven.
     admin: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/usuarios', '/config', '/compras', '/alta-personal', '/wework', '/admin', '/mapa-servicios', '/pagos', '/kpis', '/operativo', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/trabajos', '/vencimientos', '/clientes', '/novedades'],
     purchases: ['/compras', '/visitas-supervisor', '/mapa-servicios', '/kpis', '/clientes'],
     supervisor: ['/mi-panel', '/visitas-supervisor', '/trabajos'],
@@ -147,15 +148,7 @@ const ALLOWED_PREFIXES_BY_ROLE = {
     ventas: ['/mapa-servicios', '/operaciones/servicios', '/compras/maquinaria', '/ventas/insumos'],
 };
 
-// /operativo NO va a produccion (decision del usuario 2026-10-21: "dejemoslo en
-// dev porque igual no lo van a usar"). En vez de sacarlo a mano en cada
-// publicacion, se apaga segun donde corre: Vercel define VERCEL_ENV=production
-// en el sitio publicado; en el localhost no existe y la pantalla se ve.
-// Asi dev y main siguen siendo iguales y publicar sigue siendo un merge directo.
-const OPERATIVO_APAGADO = process.env.VERCEL_ENV === 'production';
-
 function canAccess(role, pathname) {
-    if (OPERATIVO_APAGADO && (pathname === '/operativo' || pathname.startsWith('/operativo/'))) return false;
     const prefixes = ALLOWED_PREFIXES_BY_ROLE[role] || [];
     return prefixes.some(prefix => pathname === prefix || pathname.startsWith(prefix + '/'));
 }
