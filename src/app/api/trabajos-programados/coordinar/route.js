@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
-import { ESTADO_LABEL, nombreOperario } from '@/lib/trabajos';
-import { ROLES_ESCRITURA, quienEs, registrarHistorial } from '@/lib/trabajos-server';
+import { ESTADO_LABEL, MAX_OPERARIOS } from '@/lib/trabajos';
+import { ROLES_ESCRITURA, quienEs, reemplazarOperarios, registrarHistorial } from '@/lib/trabajos-server';
 
 // Coordinar un trabajo = decir que operarios van.
 //
@@ -18,8 +18,6 @@ import { ROLES_ESCRITURA, quienEs, registrarHistorial } from '@/lib/trabajos-ser
 //            ya confirmaron mientras se busca al resto; los avisos siguen.
 //
 // Cada operario que entra o sale, y el cambio de estado, quedan en el historial.
-
-const MAX_OPERARIOS = 50;
 
 export async function POST(request) {
     const denied = await denyUnlessRole(request, ROLES_ESCRITURA);
@@ -65,58 +63,16 @@ export async function POST(request) {
             );
         }
 
-        const { data: actuales, error: errActuales } = await supabase
-            .from('trabajos_operarios')
-            .select('employee_id')
-            .eq('trabajo_id', id);
-        if (errActuales) throw errActuales;
-
-        const tenia = new Set((actuales || []).map((o) => Number(o.employee_id)));
-        const agregar = elegidos.filter((e) => !tenia.has(e));
-        const quitar = [...tenia].filter((e) => !elegidos.includes(e));
-
-        // Los nombres de todos los que entran o salen, para el historial. A los
-        // que entran ademas se les exige estar activos: no se asigna a alguien
-        // dado de baja. Los que ya estaban asignados no se tocan aunque despues
-        // les hayan dado la baja: sacarlos es decision de Operaciones.
-        const tocados = [...agregar, ...quitar];
-        const { data: emps, error: errEmps } = tocados.length
-            ? await supabase.from('employees').select('id, nombre, apellido, legajo, fecha_baja').in('id', tocados)
-            : { data: [], error: null };
-        if (errEmps) throw errEmps;
-        const porId = new Map((emps || []).map((e) => [Number(e.id), e]));
-
-        for (const e of agregar) {
-            const emp = porId.get(e);
-            if (!emp) return Response.json({ error: 'Uno de los operarios no existe en el legajo.' }, { status: 400 });
-            if (emp.fecha_baja) return Response.json({ error: `${nombreOperario(emp)} está dado de baja.` }, { status: 400 });
-        }
-
+        // Agrega y quita en trabajos_operarios (y valida a los que entran).
         const quien = await quienEs(request);
-
-        if (agregar.length) {
-            const { error } = await supabase
-                .from('trabajos_operarios')
-                .upsert(
-                    agregar.map((e) => ({ trabajo_id: id, employee_id: e, asignado_por: quien })),
-                    { onConflict: 'trabajo_id,employee_id', ignoreDuplicates: true }
-                );
-            if (error) throw error;
-        }
-        if (quitar.length) {
-            const { error } = await supabase
-                .from('trabajos_operarios')
-                .delete()
-                .eq('trabajo_id', id)
-                .in('employee_id', quitar);
-            if (error) throw error;
-        }
+        const operarios = await reemplazarOperarios(id, elegidos, quien);
+        if (operarios.error) return Response.json({ error: operarios.error }, { status: 400 });
 
         // Se toca el trabajo si cambio algo: el estado, y siempre quien lo
         // actualizo por ultima vez (la pantalla refresca el historial con eso).
         const estadoNuevo = coordinado ? 'coordinado' : 'pendiente';
         const cambiaEstado = estadoNuevo !== trabajo.estado;
-        if (cambiaEstado || agregar.length || quitar.length) {
+        if (cambiaEstado || operarios.asientos.length) {
             const ahora = new Date().toISOString();
             const { error } = await supabase
                 .from('trabajos_programados')
@@ -135,8 +91,7 @@ export async function POST(request) {
         }
 
         await registrarHistorial([
-            ...agregar.map((e) => ({ trabajo_id: id, campo: 'operario_agregado', valor_nuevo: nombreOperario(porId.get(e)) })),
-            ...quitar.map((e) => ({ trabajo_id: id, campo: 'operario_quitado', valor_anterior: nombreOperario(porId.get(e) || { id: e }) })),
+            ...operarios.asientos,
             ...(cambiaEstado
                 ? [{ trabajo_id: id, campo: 'estado', valor_anterior: ESTADO_LABEL[trabajo.estado], valor_nuevo: ESTADO_LABEL[estadoNuevo] }]
                 : []),

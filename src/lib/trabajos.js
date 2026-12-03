@@ -112,6 +112,47 @@ export function puedeConfirmar(t, hoy) {
         && Boolean(t?.fecha) && String(t.fecha).slice(0, 10) <= hoy;
 }
 
+// Tope de operarios en un trabajo, igual que al coordinar.
+export const MAX_OPERARIOS = 50;
+
+const mismaHora = (a, b) => String(a || '').slice(0, 5) === String(b || '').slice(0, 5);
+
+/**
+ * Valida la confirmacion de un trabajo ("salio como estaba previsto" o una
+ * correccion). hora_inicio, hora_fin y operarios en undefined = no cambian.
+ * trabajo = { fecha, estado, hora_inicio, hora_fin, operarios_necesarios,
+ * operarios: employee_id[] }.
+ *
+ * Devuelve { error } o { cambios, operarios }: cambios trae solo lo que de
+ * verdad difiere; si fueron mas de los que hacian falta, sube
+ * operarios_necesarios (el tope de "nunca de mas" es para coordinar, no para
+ * registrar lo que paso).
+ */
+export function validarConfirmacion({ trabajo, hoy, hora_inicio, hora_fin, operarios }) {
+    if (trabajo.estado === 'cancelado') return { error: 'El trabajo está cancelado.' };
+    if (!puedeConfirmar(trabajo, hoy)) return { error: 'Todavía no llegó el día del trabajo.' };
+    if (hora_inicio !== undefined && !HORA_RE.test(hora_inicio || '')) return { error: 'Hora inválida.' };
+    if (hora_fin !== undefined && !HORA_RE.test(hora_fin || '')) return { error: 'Hora inválida.' };
+
+    let elegidos = trabajo.operarios || [];
+    if (operarios !== undefined) {
+        if (!Array.isArray(operarios)) return { error: 'Operario inválido.' };
+        elegidos = [...new Set(operarios.map(Number))];
+        if (elegidos.some((e) => !Number.isInteger(e) || e <= 0)) return { error: 'Operario inválido.' };
+        if (elegidos.length > MAX_OPERARIOS) return { error: `No pueden ser más de ${MAX_OPERARIOS} operarios.` };
+    }
+
+    if (!(hora_inicio ?? trabajo.hora_inicio)) return { error: 'Poné a qué hora empezó.' };
+    if (!(hora_fin ?? trabajo.hora_fin)) return { error: 'Poné a qué hora terminó.' };
+    if (!elegidos.length) return { error: 'Elegí quiénes fueron.' };
+
+    const cambios = {};
+    if (hora_inicio !== undefined && !mismaHora(hora_inicio, trabajo.hora_inicio)) cambios.hora_inicio = hora_inicio;
+    if (hora_fin !== undefined && !mismaHora(hora_fin, trabajo.hora_fin)) cambios.hora_fin = hora_fin;
+    if (elegidos.length > trabajo.operarios_necesarios) cambios.operarios_necesarios = elegidos.length;
+    return { cambios, operarios: elegidos };
+}
+
 // El aviso del dia siguiente a Operaciones.
 export function textoAvisoConfirmar({ titulo, servicio, hora_inicio, hora_fin, asignados }) {
     const gente = !asignados ? 'sin operarios anotados'
