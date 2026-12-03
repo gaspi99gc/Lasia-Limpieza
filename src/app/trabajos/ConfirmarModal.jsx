@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/toast';
-import { fmtDuracion, fmtHorario, minutosTrabajo, nombreOperario } from '@/lib/trabajos';
+import { estaConfirmado, fmtDuracion, fmtHorario, minutosTrabajo, nombreOperario } from '@/lib/trabajos';
 import BuscadorOperarios from './BuscadorOperarios';
 
 // Confirmar = decir, desde el dia del trabajo, que salio como estaba previsto.
@@ -28,7 +28,9 @@ function diaCorto(ymd) {
 const gente = (n) => (n === 1 ? '1 operario' : `${n} operarios`);
 
 export default function ConfirmarModal({ trabajo, onClose, onGuardado }) {
-    const yaConfirmado = trabajo.estado === 'hecho';
+    // Un "hecho" viejo sin hora de fin no cuenta como confirmado: se confirma
+    // de nuevo completando la hora.
+    const yaConfirmado = estaConfirmado(trabajo);
     const sinHoraFin = !trabajo.hora_fin;
     const sinOperarios = !(trabajo.operarios || []).length;
     const [corrigiendo, setCorrigiendo] = useState(yaConfirmado || sinHoraFin || sinOperarios || !trabajo.hora_inicio);
@@ -156,7 +158,8 @@ export default function ConfirmarModal({ trabajo, onClose, onGuardado }) {
                                 ))}
                             </div>
                         )}
-                        <BuscadorOperarios serviceId={trabajo.service_id} elegidos={elegidos} onAgregar={agregar} disabled={guardando} />
+                        <BuscadorOperarios serviceId={trabajo.service_id} elegidos={elegidos} onAgregar={agregar} disabled={guardando}
+                            activosAl={trabajo.fecha} />
 
                         {total !== null && elegidos.length > 0 && (
                             <div className="confirmar-cuenta">

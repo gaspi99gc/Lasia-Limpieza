@@ -75,3 +75,14 @@ test('confirmado a las 22 h de Argentina cuenta como ese día, no el siguiente',
     })], '2026-12-02');
     assert.equal(filasExcel(n)[0]['Confirmado el'], '30/11/2026');
 });
+
+test('un "hecho" viejo sin hora de fin va a sin confirmar y no suma (trabajo 15, WEWORK CORRIENTES)', () => {
+    const n = armarNovedades([
+        t({ id: 15, fecha: '2026-11-16', estado: 'hecho', hora_fin: null, service_id: 4, servicio_nombre: 'WEWORK CORRIENTES', operarios: ['Ana'] }),
+        t({ id: 1, fecha: '2026-11-19', estado: 'hecho', service_id: 7, servicio_nombre: 'C' }),
+    ], '2026-12-02');
+    assert.equal(n.totalMinutos, 480);
+    assert.deepEqual(n.servicios.map((s) => s.nombre), ['C']);
+    assert.deepEqual(n.sinConfirmar.map((f) => [f.id, f.confirmado]), [[15, false]]);
+    assert.equal(filasExcel(n)[1].Estado, 'Sin confirmar');
+});
