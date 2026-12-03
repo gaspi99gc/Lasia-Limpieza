@@ -10,7 +10,8 @@ import SearchableSelect from '@/components/SearchableSelect';
 import ActivarNotificaciones from '@/components/ActivarNotificaciones';
 import HojaFecha from '@/components/HojaFecha';
 import {
-    AVISOS_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtFecha, fmtHora, hoyArgentina, sumarDias,
+    AVISOS_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtDuracion, fmtFecha, fmtHorario,
+    hoyArgentina, minutosTrabajo, sumarDias,
 } from '@/lib/trabajos';
 
 // Trabajos programados: los especiales que se acuerdan con el cliente para una
@@ -278,7 +279,7 @@ export default function TrabajosPage() {
         const avisos = estadoAvisos(t);
         const supervision = supervisionDe(t, supsServicio);
         const detalle = [
-            t.hora_inicio && fmtHora(t.hora_inicio),
+            t.hora_inicio && fmtHorario(t.hora_inicio, t.hora_fin),
             `${t.operarios_necesarios} ${t.operarios_necesarios === 1 ? 'operario' : 'operarios'}`,
             supervision.length > 0 && `${supervision.length === 1 ? 'Supervisor' : 'Supervisores'}: ${listaConY(supervision)}`,
         ].filter(Boolean).join(' · ');
@@ -461,6 +462,9 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
     const [fecha, setFecha] = useState(trabajo?.fecha || '');
     // La base la devuelve con segundos ('08:30:00'); el input quiere '08:30'.
     const [hora, setHora] = useState(trabajo?.hora_inicio ? String(trabajo.hora_inicio).slice(0, 5) : '');
+    // Obligatoria: sin hora de fin no se sabe cuantas horas facturar. Los
+    // trabajos viejos no la tienen y no se guardan hasta completarla.
+    const [horaFin, setHoraFin] = useState(trabajo?.hora_fin ? String(trabajo.hora_fin).slice(0, 5) : '');
     const [operarios, setOperarios] = useState(String(trabajo?.operarios_necesarios || 1));
     const [supervisorId, setSupervisorId] = useState(trabajo?.supervisor_id ? String(trabajo.supervisor_id) : '');
     const [guardando, setGuardando] = useState(false);
@@ -506,6 +510,7 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
         : !titulo.trim() ? 'Poné qué trabajo es.'
             : !fecha ? 'Elegí la fecha.'
             : !hora ? 'Poné a qué hora empieza.'
+            : !horaFin ? 'Poné a qué hora termina.'
                 : nOperarios < 1 ? 'Tiene que ser 1 operario o más.'
                     : nOperarios < asignados ? `Ya hay ${asignados} asignados: para bajar, quitá en «Coordinar».`
                     : null;
@@ -520,6 +525,7 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
                 descripcion: descripcion.trim() || null,
                 fecha,
                 hora_inicio: hora,
+                hora_fin: horaFin,
                 operarios_necesarios: nOperarios,
                 supervisor_id: supervisorId ? Number(supervisorId) : null,
             };
@@ -539,6 +545,10 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
             setGuardando(false);
         }
     };
+
+    // De 22 a 2 h: termina al dia siguiente (lo mismo que cuenta minutosTrabajo).
+    const terminaOtroDia = Boolean(hora && horaFin) && horaFin <= hora;
+    const duracion = minutosTrabajo(hora, horaFin);
 
     const inputCard = { margin: 0, fontWeight: 'normal', width: '100%' };
     const labelEstilo = { display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, margin: 0 };
@@ -574,10 +584,19 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
                             <input type="date" className="card" style={inputCard} value={fecha} onChange={(e) => setFecha(e.target.value)} />
                         </label>
                         <label style={{ ...labelEstilo, flex: '1 1 110px' }}>
-                            Hora de inicio
+                            Empieza a las
                             <input type="time" className="card" style={inputCard} value={hora} onChange={(e) => setHora(e.target.value)} />
                         </label>
+                        <label style={{ ...labelEstilo, flex: '1 1 110px' }}>
+                            Termina a las
+                            <input type="time" className="card" style={inputCard} value={horaFin} onChange={(e) => setHoraFin(e.target.value)} />
+                        </label>
                     </div>
+                    {duracion !== null && (
+                        <p style={{ margin: '-0.35rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            {terminaOtroDia ? 'Termina al día siguiente · ' : ''}{fmtDuracion(duracion)} por operario
+                        </p>
+                    )}
 
                     <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                         <div style={{ ...labelEstilo, flex: '0 0 auto' }}>
@@ -746,7 +765,7 @@ function CoordinarModal({ trabajo, onClose, onGuardado }) {
                         <h2 style={{ margin: 0, fontSize: '1.1rem' }}>{trabajo.titulo}</h2>
                         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
                             {trabajo.servicio_nombre || 'Sin servicio'} · {fmtFecha(trabajo.fecha)}
-                            {trabajo.hora_inicio && ` · ${fmtHora(trabajo.hora_inicio)}`}
+                            {trabajo.hora_inicio && ` · ${fmtHorario(trabajo.hora_inicio, trabajo.hora_fin)}`}
                         </div>
                     </div>
                     <button className="btn btn-secondary" onClick={onClose} disabled={guardando} style={{ padding: '0.3rem 0.6rem' }} aria-label="Cerrar">✕</button>
@@ -861,6 +880,7 @@ const CAMPOS_HISTORIAL = {
     supervisor: 'Supervisor',
     operarios_necesarios: 'Operarios que hacen falta',
     hora_inicio: 'Hora de inicio',
+    hora_fin: 'Hora de fin',
     estado: 'Estado',
 };
 

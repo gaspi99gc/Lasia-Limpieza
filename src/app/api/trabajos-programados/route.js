@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
-import { ESTADO_LABEL, HORA_RE, fmtFecha, fmtHora, nombreOperario } from '@/lib/trabajos';
+import { ESTADO_LABEL, HORA_RE, fmtFecha, fmtHora, fmtHorario, nombreOperario } from '@/lib/trabajos';
 import { ROLES_ESCRITURA, ROLES_LECTURA, quienEs, registrarHistorial } from '@/lib/trabajos-server';
 
 // Trabajos especiales agendados: limpieza de vidrios, tanques, pisos.
@@ -93,7 +93,7 @@ export async function POST(request) {
     if (denied) return denied;
 
     try {
-        const { service_id, titulo, descripcion, fecha, hora_inicio, operarios_necesarios, supervisor_id } = await request.json();
+        const { service_id, titulo, descripcion, fecha, hora_inicio, hora_fin, operarios_necesarios, supervisor_id } = await request.json();
 
         const servicioId = Number(service_id);
         if (!Number.isFinite(servicioId) || servicioId <= 0) {
@@ -107,6 +107,11 @@ export async function POST(request) {
         }
         if (!HORA_RE.test(hora_inicio || '')) {
             return Response.json({ error: 'Poné a qué hora empieza el trabajo.' }, { status: 400 });
+        }
+        // Sin hora de fin no se sabe cuantas horas facturar. Si es menor o
+        // igual que la de inicio, termina al dia siguiente.
+        if (!HORA_RE.test(hora_fin || '')) {
+            return Response.json({ error: 'Poné a qué hora termina el trabajo.' }, { status: 400 });
         }
 
         const cuantos = Math.trunc(Number(operarios_necesarios));
@@ -128,6 +133,7 @@ export async function POST(request) {
                 descripcion: limpiar(descripcion),
                 fecha,
                 hora_inicio,
+                hora_fin,
                 operarios_necesarios: cuantos,
                 supervisor_id: supervisor,
                 creado_por: quien,
@@ -140,7 +146,7 @@ export async function POST(request) {
         await registrarHistorial([{
             trabajo_id: data.id,
             campo: 'creado',
-            valor_nuevo: `${data.titulo} · ${fmtFecha(data.fecha)} · ${fmtHora(data.hora_inicio)}`,
+            valor_nuevo: `${data.titulo} · ${fmtFecha(data.fecha)} · ${fmtHorario(data.hora_inicio, data.hora_fin)}`,
         }], quien);
 
         return Response.json(data, { status: 201 });
@@ -196,6 +202,12 @@ export async function PATCH(request) {
             }
             cambios.hora_inicio = body.hora_inicio;
         }
+        if ('hora_fin' in body) {
+            if (!HORA_RE.test(body.hora_fin || '')) {
+                return Response.json({ error: 'Poné a qué hora termina el trabajo.' }, { status: 400 });
+            }
+            cambios.hora_fin = body.hora_fin;
+        }
         if ('service_id' in body) {
             const s = Number(body.service_id);
             if (!Number.isFinite(s) || s <= 0) return Response.json({ error: 'Servicio inválido.' }, { status: 400 });
@@ -243,7 +255,7 @@ export async function PATCH(request) {
         // Solo lo que de verdad cambia: guardar el formulario sin tocar nada no
         // tiene que llenar el historial de renglones vacios.
         const campos = Object.keys(cambios).filter((k) => !k.startsWith('coordinado_'));
-        const comparable = (k, v) => (k === 'hora_inicio' && v ? String(v).slice(0, 5) : v ?? null);
+        const comparable = (k, v) => ((k === 'hora_inicio' || k === 'hora_fin') && v ? String(v).slice(0, 5) : v ?? null);
         const distintos = campos.filter((k) => comparable(k, antes[k]) !== comparable(k, cambios[k]));
         if (!distintos.length) return Response.json(antes);
 
@@ -273,6 +285,7 @@ export async function PATCH(request) {
             descripcion: (v) => v,
             fecha: (v) => fmtFecha(v),
             hora_inicio: (v) => fmtHora(v) || 'Sin hora',
+            hora_fin: (v) => fmtHora(v) || 'Sin hora',
             operarios_necesarios: (v) => (v == null ? null : String(v)),
             estado: (v) => ESTADO_LABEL[v] || v,
         };
