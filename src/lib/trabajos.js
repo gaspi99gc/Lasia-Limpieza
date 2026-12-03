@@ -121,11 +121,27 @@ export function operarioDisponible(emp, fechaTrabajo = null) {
     return Boolean(fechaTrabajo) && String(emp.fecha_baja).slice(0, 10) >= String(fechaTrabajo).slice(0, 10);
 }
 
+// Confirmar (y facturar con Novedades mensuales) arranca en diciembre de 2026.
+// Lo de antes quedo como estaba (decision del usuario, 2026-12-03): no se
+// pide confirmarlo, no se puede confirmar y no aparece en Novedades.
+export const INICIO_CONFIRMAR = '2026-12-01';
+
+export function anteriorAlInicio(t) {
+    return Boolean(t?.fecha) && String(t.fecha).slice(0, 10) < INICIO_CONFIRMAR;
+}
+
+// Lo que ya no pide nada: confirmado, cancelado o de antes de diciembre. La
+// agenda lo esconde y aparece en "Ver los terminados".
+export function estaTerminado(t) {
+    return estaConfirmado(t) || t?.estado === 'cancelado' || anteriorAlInicio(t);
+}
+
 // Un trabajo se confirma desde su dia en adelante, nunca antes. Uno ya
 // confirmado se puede volver a confirmar (corregir); uno cancelado, no.
 export function puedeConfirmar(t, hoy) {
     return ['pendiente', 'coordinado', 'hecho'].includes(t?.estado)
-        && Boolean(t?.fecha) && String(t.fecha).slice(0, 10) <= hoy;
+        && Boolean(t?.fecha) && String(t.fecha).slice(0, 10) <= hoy
+        && !anteriorAlInicio(t);
 }
 
 // Tope de operarios en un trabajo, igual que al coordinar.
@@ -146,6 +162,7 @@ const mismaHora = (a, b) => String(a || '').slice(0, 5) === String(b || '').slic
  */
 export function validarConfirmacion({ trabajo, hoy, hora_inicio, hora_fin, operarios }) {
     if (trabajo.estado === 'cancelado') return { error: 'El trabajo está cancelado.' };
+    if (anteriorAlInicio(trabajo)) return { error: 'Los trabajos de antes de diciembre no se confirman.' };
     if (!puedeConfirmar(trabajo, hoy)) return { error: 'Todavía no llegó el día del trabajo.' };
     if (hora_inicio !== undefined && !HORA_RE.test(hora_inicio || '')) return { error: 'Hora inválida.' };
     if (hora_fin !== undefined && !HORA_RE.test(hora_fin || '')) return { error: 'Hora inválida.' };

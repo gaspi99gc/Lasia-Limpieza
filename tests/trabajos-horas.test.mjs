@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     minutosTrabajo, fmtDuracion, horasDecimal, fmtHorario, puedeConfirmar,
     textoAvisoConfirmar, CONFIRMAR_DIAS_ANTES, ESTADO_LABEL, HORA_RE, estaConfirmado, operarioDisponible,
+    INICIO_CONFIRMAR, anteriorAlInicio, estaTerminado,
 } from '../src/lib/trabajos.js';
 
 test('minutosTrabajo: mismo día, con segundos, y cruzando la medianoche', () => {
@@ -32,12 +33,12 @@ test('fmtHorario', () => {
 });
 
 test('puedeConfirmar: desde el día del trabajo, no cancelados', () => {
-    const hoy = '2026-12-02';
-    assert.equal(puedeConfirmar({ estado: 'coordinado', fecha: '2026-12-02' }, hoy), true);
-    assert.equal(puedeConfirmar({ estado: 'pendiente', fecha: '2026-11-28' }, hoy), true);
-    assert.equal(puedeConfirmar({ estado: 'hecho', fecha: '2026-11-28' }, hoy), true);
-    assert.equal(puedeConfirmar({ estado: 'coordinado', fecha: '2026-12-03' }, hoy), false);
-    assert.equal(puedeConfirmar({ estado: 'cancelado', fecha: '2026-11-28' }, hoy), false);
+    const hoy = '2027-01-02';
+    assert.equal(puedeConfirmar({ estado: 'coordinado', fecha: '2027-01-02' }, hoy), true);
+    assert.equal(puedeConfirmar({ estado: 'pendiente', fecha: '2026-12-28' }, hoy), true);
+    assert.equal(puedeConfirmar({ estado: 'hecho', fecha: '2026-12-28' }, hoy), true);
+    assert.equal(puedeConfirmar({ estado: 'coordinado', fecha: '2027-01-03' }, hoy), false);
+    assert.equal(puedeConfirmar({ estado: 'cancelado', fecha: '2026-12-28' }, hoy), false);
 });
 
 test('textoAvisoConfirmar', () => {
@@ -76,4 +77,25 @@ test('operarioDisponible: activo siempre; dado de baja solo si fue el día del t
     assert.equal(operarioDisponible({ fecha_baja: '2026-11-20' }, '2026-11-16'), true);
     assert.equal(operarioDisponible({ fecha_baja: '2026-11-16' }, '2026-11-16'), true);
     assert.equal(operarioDisponible({ fecha_baja: '2026-11-10' }, '2026-11-16'), false);
+});
+
+// Lo de antes de diciembre de 2026 quedó como estaba (pedido del usuario,
+// 2026-12-03): no se confirma, no aparece para confirmar y no se factura.
+test('corte en diciembre: lo de antes no entra en confirmar', () => {
+    assert.equal(INICIO_CONFIRMAR, '2026-12-01');
+    assert.equal(anteriorAlInicio({ fecha: '2026-11-30' }), true);
+    assert.equal(anteriorAlInicio({ fecha: '2026-12-01' }), false);
+    assert.equal(anteriorAlInicio({ fecha: null }), false);
+    assert.equal(puedeConfirmar({ estado: 'coordinado', fecha: '2026-11-19' }, '2026-12-03'), false);
+    assert.equal(puedeConfirmar({ estado: 'coordinado', fecha: '2026-12-01' }, '2026-12-03'), true);
+});
+
+test('estaTerminado: confirmados, cancelados y los de antes de diciembre', () => {
+    const c = { hora_inicio: '13:00', hora_fin: '17:00' };
+    assert.equal(estaTerminado({ ...c, estado: 'hecho', fecha: '2026-12-02' }), true);
+    assert.equal(estaTerminado({ ...c, estado: 'cancelado', fecha: '2026-12-02' }), true);
+    assert.equal(estaTerminado({ ...c, estado: 'coordinado', fecha: '2026-11-19' }), true);
+    assert.equal(estaTerminado({ estado: 'hecho', hora_inicio: '08:00', hora_fin: null, fecha: '2026-11-16' }), true);
+    assert.equal(estaTerminado({ estado: 'coordinado', hora_inicio: '13:00', hora_fin: null, fecha: '2026-12-01' }), false);
+    assert.equal(estaTerminado({ estado: 'hecho', hora_inicio: '08:00', hora_fin: null, fecha: '2026-12-01' }), false);
 });
