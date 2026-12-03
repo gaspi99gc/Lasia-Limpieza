@@ -1,16 +1,18 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
 import { ESTADO_LABEL, HORA_RE, fmtFecha, fmtHora, fmtHorario, nombreOperario } from '@/lib/trabajos';
-import { ROLES_ESCRITURA, ROLES_LECTURA, quienEs, registrarHistorial } from '@/lib/trabajos-server';
+import { ROLES_ESCRITURA, ROLES_LECTURA, filtroDelSupervisor, quienEs, registrarHistorial } from '@/lib/trabajos-server';
 
 // Trabajos especiales agendados: limpieza de vidrios, tanques, pisos.
 //
-// Los cargan y coordinan las de Operaciones; el supervisor del trabajo los ve y
-// recibe los avisos para estar al tanto. Direccion queda afuera: es
-// coordinacion interna.
+// Los cargan y coordinan las de Operaciones; el supervisor ve solo los de sus
+// servicios (segun el operativo) y los que le asignaron, y recibe los avisos
+// para estar al tanto. Direccion queda afuera: ve lo que se factura en
+// /api/novedades.
 //
 // Cada cambio queda en trabajos_historial (quien, cuando, que tenia antes).
-// Coordinar (elegir los operarios) va por /api/trabajos-programados/coordinar.
+// Coordinar (elegir los operarios) va por /api/trabajos-programados/coordinar
+// y confirmar (como salio, al dia siguiente) por /confirmar.
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 'coordinado' no se acepta aca: coordinar es elegir quienes van, y eso pasa
@@ -60,7 +62,12 @@ export async function GET(request) {
         const { data, error } = await q;
         if (error) throw error;
 
-        const filas = (data || []).map((t) => ({
+        // Cada supervisor ve solo los suyos (los de sus servicios segun el
+        // operativo y los que le asignaron a mano); los demas roles, todos.
+        const delSupervisor = await filtroDelSupervisor(request, (data || []).map((t) => t.service_id));
+        const propios = delSupervisor ? (data || []).filter(delSupervisor) : (data || []);
+
+        const filas = propios.map((t) => ({
             ...t,
             servicio_nombre: t.services?.name || null,
             servicio_direccion: t.services?.address || null,

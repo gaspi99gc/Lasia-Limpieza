@@ -33,6 +33,23 @@ export function resolverApodo(apodo, supervisores) {
     return coinciden.length === 1 ? coinciden[0] : null;
 }
 
+/**
+ * Si un supervisor tiene que ver un trabajo programado: es supervisor del
+ * servicio segun el operativo, o se lo eligieron a mano en el trabajo. Con el
+ * operativo sin leer (mapa vacio) ve solo lo asignado a mano: mejor que vea de
+ * menos a que vea lo de otros.
+ *
+ * @param t            { service_id, supervisor_id }
+ * @param supervisorId supervisors.id del que mira
+ * @param porServicio  lo que devuelve supervisoresPorServicio
+ */
+export function esTrabajoDelSupervisor(t, supervisorId, porServicio) {
+    const yo = Number(supervisorId);
+    if (!Number.isInteger(yo) || yo <= 0) return false;
+    if (Number(t?.supervisor_id) === yo) return true;
+    return (porServicio.get(t?.service_id) || []).some((s) => Number(s.id) === yo);
+}
+
 async function traerTodo(consulta) {
     const filas = [];
     for (let desde = 0; ; desde += 1000) {
