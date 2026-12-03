@@ -131,6 +131,7 @@ export default function MainLayout({ children }) {
                         ]),
                         { href: '/faltas', label: 'Faltas', icon: 'presentismo', active: pathname.startsWith('/faltas') },
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
+                        { href: '/novedades', label: 'Novedades mensuales', icon: 'recibo', active: pathname === '/novedades' },
                         { href: '/uniformes', label: 'Uniformes', icon: 'supply', active: pathname.startsWith('/uniformes') },
                     ],
                 },
@@ -443,6 +444,8 @@ export default function MainLayout({ children }) {
                 {
                     title: 'Finanzas',
                     items: [
+                        // Lo que se factura fuera del abono (2026-12): lo factura él.
+                        { href: '/novedades', label: 'Novedades mensuales', icon: 'recibo', active: pathname === '/novedades' },
                         { href: '/pagos', label: 'Pagos', icon: 'pagos', active: pathname === '/pagos' },
                         { href: '/kpis', label: 'KPIs', icon: 'dashboard', active: pathname === '/kpis' },
                     ],
@@ -566,6 +569,7 @@ export default function MainLayout({ children }) {
         if (pathname === '/') return 'Dashboard';
         if (pathname === '/mapa-servicios') return 'Mapa de Servicios';
         if (pathname === '/pagos') return 'Pagos';
+        if (pathname === '/novedades') return 'Novedades mensuales';
         if (pathname === '/kpis') return 'KPIs';
         if (pathname === '/compras') return 'Compras';
         if (pathname === '/compras/servicios') return 'Servicios';
