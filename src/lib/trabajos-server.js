@@ -1,5 +1,7 @@
 import { supabase } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/authCookie';
+import { getSupervisorScope } from '@/lib/apiAuth';
+import { esTrabajoDelSupervisor, supervisoresPorServicio } from '@/lib/supervisores-servicio';
 import { nombreOperario } from '@/lib/trabajos';
 
 // Lo que comparten las rutas de trabajos programados del lado del servidor.
@@ -26,6 +28,29 @@ export async function quienEs(request) {
         if (u) quien = [u.name, u.surname].filter(Boolean).join(' ').trim() || u.username || quien;
     }
     return quien;
+}
+
+/**
+ * Que trabajos ve quien pide. Los supervisores, solo los suyos: los de sus
+ * servicios segun el operativo y los que les asignaron a mano (ver
+ * esTrabajoDelSupervisor). Los demas roles ven todo: devuelve null.
+ *
+ * @param serviceIds los servicios de los trabajos a filtrar (para leer el
+ *                   operativo solo de esos)
+ * @returns null | (t: { service_id, supervisor_id }) => boolean
+ */
+export async function filtroDelSupervisor(request, serviceIds) {
+    const { session, supervisorId } = await getSupervisorScope(request);
+    if (session?.role !== 'supervisor') return null;
+    if (!supervisorId) return () => false;
+    // Si el operativo no se puede leer, ve solo lo asignado a mano.
+    let porServicio = new Map();
+    try {
+        porServicio = await supervisoresPorServicio(supabase, serviceIds);
+    } catch (e) {
+        console.error('No se pudo leer el operativo para filtrar los trabajos del supervisor:', e?.message || e);
+    }
+    return (t) => esTrabajoDelSupervisor(t, supervisorId, porServicio);
 }
 
 /**
