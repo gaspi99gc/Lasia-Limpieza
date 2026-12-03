@@ -57,6 +57,10 @@ const API_ROLE_RULES = [
     // admin y Compras. El detalle del servicio muestra el cliente a todos por
     // /api/services/[id], no por acá.
     { prefix: '/api/clients', roles: ['admin', 'purchases', 'jefe_operativo', 'operaciones'] },
+    // Novedades mensuales (2026-12): lo que se factura fuera del abono. Lo
+    // factura el director, asi que lo ve Direccion (y admin). Solo lectura:
+    // la ruta no tiene nada mas que GET.
+    { prefix: '/api/novedades', roles: ['admin', 'direccion'] },
 ];
 
 // Rutas donde el rol "direccion", que por lo demás es de solo lectura, sí puede
@@ -118,7 +122,7 @@ const ALLOWED_PREFIXES_BY_ROLE = {
     // en produccion: la usa el usuario para ver el operativo cargado. Operaciones
     // y la jefa operativa la van a usar cuando se arme el flujo de carga en la
     // app; hasta entonces no la ven.
-    admin: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/usuarios', '/config', '/compras', '/alta-personal', '/wework', '/admin', '/mapa-servicios', '/pagos', '/kpis', '/operativo', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/trabajos', '/vencimientos', '/clientes'],
+    admin: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/usuarios', '/config', '/compras', '/alta-personal', '/wework', '/admin', '/mapa-servicios', '/pagos', '/kpis', '/operativo', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/trabajos', '/vencimientos', '/clientes', '/novedades'],
     purchases: ['/compras', '/visitas-supervisor', '/mapa-servicios', '/kpis', '/clientes'],
     supervisor: ['/mi-panel', '/visitas-supervisor', '/trabajos'],
     jefe_operativo: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/alta-personal', '/compras/maquinaria', '/operaciones/servicios', '/mapa-servicios', '/jefe-operativo', '/kpis', '/faltas', '/trabajos', '/vacaciones', '/vencimientos', '/clientes'],
@@ -130,7 +134,8 @@ const ALLOWED_PREFIXES_BY_ROLE = {
     // panel '/jefe-operativo'.
     // '/compras/maquinaria' (2026-11-19): maquinaria e incidencias en modo
     // consulta, como la jefa operativa.
-    direccion: ['/', '/rrhh', '/visitas-supervisor', '/config', '/informe-fichada', '/presentismo-admin', '/mapa-servicios', '/pagos', '/kpis', '/faltas', '/uniformes', '/vacaciones', '/jefe-operativo/pedidos', '/compras/maquinaria'],
+    // '/novedades' (2026-12): Novedades mensuales, lo que factura el director.
+    direccion: ['/', '/rrhh', '/visitas-supervisor', '/config', '/informe-fichada', '/presentismo-admin', '/mapa-servicios', '/pagos', '/kpis', '/faltas', '/uniformes', '/vacaciones', '/jefe-operativo/pedidos', '/compras/maquinaria', '/novedades'],
     operaciones: ['/informe-fichada', '/visitas-supervisor', '/mi-panel/informes', '/rrhh', '/faltas', '/trabajos', '/vacaciones', '/vencimientos', '/clientes'],
     supervisor_tecnico: ['/mi-panel-tecnico', '/visitas-supervisor'],
     wework: ['/wework', '/visitas-supervisor'],
