@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
-import { ESTADO_LABEL, fmtFecha, fmtHora, nombreOperario } from '@/lib/trabajos';
+import { ESTADO_LABEL, HORA_RE, fmtFecha, fmtHora, nombreOperario } from '@/lib/trabajos';
 import { ROLES_ESCRITURA, ROLES_LECTURA, quienEs, registrarHistorial } from '@/lib/trabajos-server';
 
 // Trabajos especiales agendados: limpieza de vidrios, tanques, pisos.
@@ -13,8 +13,6 @@ import { ROLES_ESCRITURA, ROLES_LECTURA, quienEs, registrarHistorial } from '@/l
 // Coordinar (elegir los operarios) va por /api/trabajos-programados/coordinar.
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
-// La hora de inicio llega como la manda un <input type="time">: '08:30'.
-const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 // 'coordinado' no se acepta aca: coordinar es elegir quienes van, y eso pasa
 // por /coordinar. Asi el boton no queda en un "ya esta" sin saber con quien.
 const ESTADOS_PATCH = ['pendiente', 'hecho', 'cancelado'];
