@@ -53,9 +53,20 @@ const EXTRA = {
     'CONSORCIO DE PROPIETARIOS AUSTRIA 2566': null,               // suplencia 26/10-03/11, no es cliente cargado
     'CONSORCIO DE PROPIETARIOS AV.GARAY 2235': null,              // suplencia 26/10-30/10
     'ANDRADA LUIS GUILLERMO': null, '54 9 11 31882000': null, '10/8/26': null,   // anotaciones, sin nadie
+    // Operativo del 03/12: misma cosa, el servicio con una anotación al lado.
+    'ALTOS PORTEÑOS - TORRE 3- se paso a 8 hs desde el 05-11': 170,
+    'CONSORCIO DE PROPIETARIOS JORGE NEWBERY 3272( se modifico el horario desde el 02-11)': 183,
+    'DENO.- SOLO DOS VECES POR SEMANA - FRANQUERO DE ALTOS PORTEÑOS': 210,
+    'ZARA PATIO BULLRICH - franquera (tres veces por semana )': 274,
 };
 for (const [k, v] of Object.entries(EXTRA)) RULES.set(clave(k), v);
 const conocido = (t) => RULES.has(clave(t));
+// Al pie del operativo van anotaciones que no son un servicio: gente de
+// licencia (el nombre en la columna del servicio y "LICENCIA ..." en la de la
+// dirección) y teléfonos sueltos. Quedan sin servicio y no se avisan como
+// servicios nuevos. Se reconocen por la forma y NO por el nombre: el repo es
+// público y no van nombres de personas (menos con una licencia) acá.
+const esAnotacion = (f) => /^LICENCIA/i.test(clave(f.direccion)) || /^[\d\s+]+$/.test(clave(f.servicio));
 const mapSvc = (t) => RULES.get(clave(t)) ?? null;
 
 const emps = await all(() => sb.from('employees').select('id,legajo,apellido,nombre,servicio_id,estado_empleado').order('id'));
@@ -93,7 +104,7 @@ const wb = XLSX.read(fs.readFileSync(ARCHIVO), { cellStyles: false });
 const { fechas, filas } = parseOperativoSheet(XLSX, wb.Sheets[wb.SheetNames.find((x) => normText(x) === 'OPERATIVO')]);
 const desde = fechas[0], hasta = fechas[fechas.length - 1];
 const filasConEmp = filas.map((f) => ({ ...f, emp: quien(f) }));
-const nuevosNombres = [...new Set(filas.map((f) => clave(f.servicio)).filter((s) => s && !conocido(s)))];
+const nuevosNombres = [...new Set(filas.filter((f) => !esAnotacion(f)).map((f) => clave(f.servicio)).filter((s) => s && !conocido(s)))];
 const sinLegajo = [...new Set(filasConEmp.filter((f) => f.tipo === 'titular' && f.nombre && !f.emp).map((f) => `${f.nombre} [${clave(f.servicio)}]`))];
 console.log(`Archivo ${path.basename(ARCHIVO)}: ${desde} a ${hasta} | filas ${filas.length}`);
 console.log(`\nServicios NUEVOS en el Excel, sin servicio asignado (${nuevosNombres.length}):`, nuevosNombres);
