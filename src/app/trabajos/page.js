@@ -9,9 +9,11 @@ import { normalizeText } from '@/lib/search';
 import SearchableSelect from '@/components/SearchableSelect';
 import ActivarNotificaciones from '@/components/ActivarNotificaciones';
 import HojaFecha from '@/components/HojaFecha';
+import BuscadorOperarios from './BuscadorOperarios';
+import ConfirmarModal from './ConfirmarModal';
 import {
-    AVISOS_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtDuracion, fmtFecha, fmtHorario,
-    hoyArgentina, minutosTrabajo, sumarDias,
+    AVISOS_DIAS_ANTES, CONFIRMAR_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtDuracion, fmtFecha,
+    fmtHorario, hoyArgentina, minutosTrabajo, nombreOperario, puedeConfirmar, sumarDias,
 } from '@/lib/trabajos';
 
 // Trabajos programados: los especiales que se acuerdan con el cliente para una
@@ -47,7 +49,7 @@ function cuandoEs(dias) {
 const ESTADOS = {
     pendiente: { label: 'Sin coordinar', tono: 'ambar' },
     coordinado: { label: 'Coordinado', tono: 'verde' },
-    hecho: { label: 'Hecho' },
+    hecho: { label: 'Confirmado' },
     cancelado: { label: 'Cancelado' },
 };
 
@@ -59,8 +61,10 @@ function tonoDe(t, dias) {
     return dias <= 2 ? 'rojo' : dias <= 7 ? 'ambar' : undefined;
 }
 
+// Los que ya pasaron y nadie confirmo van arriba de todo: sin confirmar, no se
+// facturan. Quien no puede confirmar (supervisores) los ve como "Ya pasaron".
 const GRUPOS = [
-    { id: 'pasados', titulo: 'Ya pasaron', tono: 'rojo' },
+    { id: 'pasados', titulo: 'Para confirmar', tituloLectura: 'Ya pasaron', tono: 'rojo' },
     { id: 'semana', titulo: 'Esta semana', tono: 'ambar' },
     { id: 'despues', titulo: 'Más adelante' },
 ];
@@ -143,6 +147,23 @@ function estadoAvisos(t) {
         else if (horaAR() < 9) lineas.push({ etiqueta, tono: null, texto: 'sale hoy a las 8 h' });
         else lineas.push({ etiqueta, tono: null, texto: 'no sale: se coordinó después del envío de las 8 h' });
     }
+
+    // El de confirmar: el dia despues, a Operaciones, mientras nadie lo confirme.
+    // Sale una sola vez, asi que no se reintenta. Se muestra desde el dia del
+    // trabajo: antes es ruido.
+    if ((t.estado === 'pendiente' || t.estado === 'coordinado') && dias <= 0) {
+        const etiquetaC = 'Para confirmar';
+        const c = (t.avisos || []).find((x) => x.dias_antes === CONFIRMAR_DIAS_ANTES);
+        const sale = sumarDias(t.fecha, -CONFIRMAR_DIAS_ANTES);
+        if (c) {
+            const linea = describirAviso(c, { reintenta: false });
+            if (linea) lineas.push({ etiqueta: etiquetaC, ...linea });
+        } else if (sale > hoy) {
+            lineas.push({ etiqueta: etiquetaC, tono: null, texto: `sale el ${fmtFecha(sale).slice(0, 5)} a las 8 h` });
+        } else if (sale === hoy) {
+            lineas.push({ etiqueta: etiquetaC, tono: null, texto: horaAR() < 9 ? 'sale hoy a las 8 h' : 'no salió en el envío de las 8 h' });
+        }
+    }
     return lineas;
 }
 
@@ -153,6 +174,7 @@ export default function TrabajosPage() {
     const [error, setError] = useState('');
     const [modal, setModal] = useState(null);       // null | 'nuevo' | el trabajo a editar
     const [coordinando, setCoordinando] = useState(null);   // el trabajo al que se le eligen operarios
+    const [confirmando, setConfirmando] = useState(null);   // el trabajo que se confirma o se corrige
     const [historialDe, setHistorialDe] = useState(null);   // id del trabajo con el historial abierto
     const [busqueda, setBusqueda] = useState('');
     const [verHechos, setVerHechos] = useState(false);
@@ -199,22 +221,30 @@ export default function TrabajosPage() {
         yaCargoAlgunaVez.current = true;
     }, [cargar, verHechos]);
 
-    // Si se llego desde el boton "Coordinar" de una notificacion
-    // (/trabajos?coordinar=12), se abre ese trabajo directo para elegir quienes
-    // van. Una sola vez, y se limpia la URL para que recargar no lo reabra.
+    // Si se llego desde el boton de una notificacion (/trabajos?coordinar=12 o
+    // /trabajos?confirmar=12), se abre ese trabajo directo. Una sola vez, y se
+    // limpia la URL para que recargar no lo reabra.
     const deepLinkVisto = useRef(false);
     useEffect(() => {
         if (deepLinkVisto.current || cargando || !role) return;
         deepLinkVisto.current = true;
-        const id = Number(new URLSearchParams(window.location.search).get('coordinar'));
+        const params = new URLSearchParams(window.location.search);
+        const idCoordinar = Number(params.get('coordinar'));
+        const idConfirmar = Number(params.get('confirmar'));
+        const id = idConfirmar || idCoordinar;
         if (!id) return;
         window.history.replaceState(null, '', window.location.pathname);
         const t = trabajos.find((x) => x.id === id);
         if (!t) {
-            notify.info('Ese trabajo ya no está en la lista: puede estar hecho o anulado.');
+            notify.info('Ese trabajo ya no está en la lista: puede estar confirmado o anulado.');
             return;
         }
-        if (puedeEditar && (t.estado === 'pendiente' || t.estado === 'coordinado')) setCoordinando(t);
+        if (!puedeEditar || (t.estado !== 'pendiente' && t.estado !== 'coordinado')) return;
+        if (idConfirmar) {
+            if (puedeConfirmar(t, hoyArgentina())) setConfirmando(t);
+        } else {
+            setCoordinando(t);
+        }
     }, [cargando, role, trabajos, puedeEditar]);
 
     // "Ver los terminados" muestra SOLO los hechos y cancelados, no todo junto:
@@ -238,6 +268,16 @@ export default function TrabajosPage() {
         [trabajos]
     );
 
+    // Los que ya pasaron y nadie confirmo: sin confirmar no se facturan.
+    const paraConfirmar = useMemo(
+        () => trabajos.filter((t) => {
+            if (t.estado !== 'pendiente' && t.estado !== 'coordinado') return false;
+            const d = diasHasta(t.fecha);
+            return d !== null && d < 0;
+        }).length,
+        [trabajos]
+    );
+
     const cambiarEstado = async (trabajo, estado) => {
         try {
             const res = await fetch('/api/trabajos-programados', {
@@ -248,8 +288,9 @@ export default function TrabajosPage() {
             });
             const json = await res.json();
             if (!res.ok) throw new Error(json.error || 'No se pudo actualizar.');
-            notify.success(estado === 'hecho' ? 'Marcado como hecho.'
-                : estado === 'pendiente' ? 'Volvió a la lista, sin coordinar.' : 'Actualizado.');
+            notify.success(estado === 'pendiente'
+                ? (trabajo.estado === 'hecho' ? 'Confirmación deshecha. Volvió a la lista.' : 'Volvió a la lista, sin coordinar.')
+                : 'Actualizado.');
             cargar(verHechos);
         } catch (e) {
             notify.error(e.message || 'Error de red.');
@@ -276,6 +317,7 @@ export default function TrabajosPage() {
         const tono = tonoDe(t, dias);
         const est = ESTADOS[t.estado] || ESTADOS.pendiente;
         const terminado = t.estado === 'hecho' || t.estado === 'cancelado';
+        const confirmable = puedeConfirmar(t, hoyArgentina());
         const avisos = estadoAvisos(t);
         const supervision = supervisionDe(t, supsServicio);
         const detalle = [
@@ -324,30 +366,38 @@ export default function TrabajosPage() {
                     {t.coordinado_por && (
                         <div className="agenda-avisos">Coordinado por {t.coordinado_por}</div>
                     )}
+                    {t.estado === 'hecho' && t.confirmado_por && (
+                        <div className="agenda-avisos">
+                            Confirmado por {t.confirmado_por}{t.confirmado_at && ` el ${fmtDiaMes(t.confirmado_at)}`}
+                        </div>
+                    )}
 
                     <div className="agenda-acciones">
-                        {puedeEditar && t.estado === 'pendiente' && (
+                        {/* Antes del día: coordinar. Desde el día: confirmar cómo
+                            salió (eso es lo que se factura). El día mismo todavía
+                            se pueden tocar los operarios. */}
+                        {puedeEditar && t.estado === 'pendiente' && !confirmable && (
                             <button className="btn btn-primary" onClick={() => setCoordinando(t)}>✓ Coordinar</button>
                         )}
-                        {puedeEditar && t.estado === 'coordinado' && (
+                        {puedeEditar && confirmable && t.estado !== 'hecho' && (
+                            <button className="btn btn-primary" onClick={() => setConfirmando(t)}>✓ Confirmar</button>
+                        )}
+                        {puedeEditar && ((t.estado === 'coordinado' && !confirmable) || (dias === 0 && t.estado !== 'hecho')) && (
+                            <button className="agenda-accion" onClick={() => setCoordinando(t)}>Operarios</button>
+                        )}
+                        {puedeEditar && t.estado === 'hecho' && (
                             <>
-                                <button className="btn btn-primary" onClick={() => {
-                                    // Saca el trabajo de la lista: un clic de más no
-                                    // puede cerrarlo sin preguntar.
-                                    if (confirm(`¿Marcar "${t.titulo}" como hecho?\n\nSale de la lista y ya no manda avisos.`)) {
-                                        cambiarEstado(t, 'hecho');
+                                <button className="btn btn-secondary" onClick={() => setConfirmando(t)}>Corregir</button>
+                                {/* Para una confirmación hecha por error. Vuelve a la
+                                    lista sin confirmar y deja de contar en Novedades. */}
+                                <button className="agenda-accion" onClick={() => {
+                                    if (confirm(`¿Deshacer la confirmación de "${t.titulo}"?\n\nVuelve a la lista sin confirmar y deja de contar en Novedades mensuales.`)) {
+                                        cambiarEstado(t, 'pendiente');
                                     }
                                 }}>
-                                    ✓ Marcar como hecho
+                                    ↩ Deshacer confirmación
                                 </button>
-                                <button className="agenda-accion" onClick={() => setCoordinando(t)}>Operarios</button>
                             </>
-                        )}
-                        {/* Para deshacer un "hecho" marcado por error. Vuelve a sin
-                            coordinar con los mismos operarios: se confirma de nuevo
-                            con "Coordinar". */}
-                        {puedeEditar && t.estado === 'hecho' && (
-                            <button className="btn btn-secondary" onClick={() => cambiarEstado(t, 'pendiente')}>↩ Volver a la lista</button>
                         )}
                         {puedeEditar && <button className="agenda-accion" onClick={() => setModal(t)}>Editar</button>}
                         <button className="agenda-accion" onClick={() => setHistorialDe(historialDe === t.id ? null : t.id)}>
@@ -406,6 +456,11 @@ export default function TrabajosPage() {
                             {urgentes} sin coordinar en los próximos 7 días
                         </span>
                     )}
+                    {!cargando && !verHechos && puedeEditar && paraConfirmar > 0 && (
+                        <span className="agenda-pendientes" style={{ color: 'var(--tono-rojo)' }}>
+                            {paraConfirmar} para confirmar
+                        </span>
+                    )}
                 </div>
 
                 {cargando ? (
@@ -425,10 +480,20 @@ export default function TrabajosPage() {
                 ) : (
                     grupos.map((g) => (
                         <section key={g.id} className="agenda-grupo" data-tono={g.tono}>
-                            <h2 className="agenda-grupo__titulo">{g.titulo} <small>{g.filas.length}</small></h2>
+                            <h2 className="agenda-grupo__titulo">
+                                {puedeEditar ? g.titulo : (g.tituloLectura || g.titulo)} <small>{g.filas.length}</small>
+                            </h2>
                             <div className="agenda-lista">{g.filas.map(fila)}</div>
                         </section>
                     ))
+                )}
+
+                {confirmando && (
+                    <ConfirmarModal
+                        trabajo={confirmando}
+                        onClose={() => setConfirmando(null)}
+                        onGuardado={() => { setConfirmando(null); cargar(verHechos); }}
+                    />
                 )}
 
                 {coordinando && (
@@ -578,11 +643,12 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
                         />
                     </div>
 
+                    <label style={labelEstilo}>
+                        Fecha
+                        <input type="date" className="card" style={inputCard} value={fecha} onChange={(e) => setFecha(e.target.value)} />
+                    </label>
+
                     <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                        <label style={{ ...labelEstilo, flex: '1 1 150px' }}>
-                            Fecha
-                            <input type="date" className="card" style={inputCard} value={fecha} onChange={(e) => setFecha(e.target.value)} />
-                        </label>
                         <label style={{ ...labelEstilo, flex: '1 1 110px' }}>
                             Empieza a las
                             <input type="time" className="card" style={inputCard} value={hora} onChange={(e) => setHora(e.target.value)} />
@@ -653,64 +719,20 @@ function TrabajoModal({ trabajo, services, supervisors, supsServicio, onClose, o
     );
 }
 
-// Para buscar operarios hacen falta 3 letras, como en los buscadores de
-// servicios. Antes la ventana traia el legajo entero (mas de mil personas) cada
-// vez que se abria y tardaba; ahora se busca en la base mientras se escribe.
-const MIN_LETRAS_BUSQUEDA = 3;
-
 // Coordinar = elegir que operarios van. Se puede guardar a medias (los que ya
 // confirmaron, y el trabajo sigue sin coordinar) o darlo por coordinado aunque
 // sean menos de los necesarios: eso lo deciden las de Operaciones.
 function CoordinarModal({ trabajo, onClose, onGuardado }) {
     const [elegidos, setElegidos] = useState(() => (trabajo.operarios || []).map((o) => ({ id: o.id, nombre: o.nombre })));
-    const [busqueda, setBusqueda] = useState('');
-    // La ultima respuesta, con la busqueda que la pidio: si no coincide con lo
-    // que hay escrito ahora, todavia se esta buscando.
-    const [respuesta, setRespuesta] = useState({ q: '', filas: [], error: '' });
     const [guardando, setGuardando] = useState(false);
     const necesarios = trabajo.operarios_necesarios;
     const yaCoordinado = trabajo.estado === 'coordinado';
-
-    const consulta = busqueda.trim();
-    const alcanza = normalizeText(consulta).replace(/[^a-z0-9]/g, '').length >= MIN_LETRAS_BUSQUEDA;
-    const buscando = alcanza && respuesta.q !== consulta;
-
-    useEffect(() => {
-        if (!alcanza) return;
-        const ctrl = new AbortController();
-        // Se espera a que se deje de escribir un momento: no una consulta por letra.
-        const espera = setTimeout(() => {
-            fetch(`/api/trabajos-programados/operarios?q=${encodeURIComponent(consulta)}&service_id=${trabajo.service_id || ''}`, {
-                credentials: 'include',
-                signal: ctrl.signal,
-            })
-                .then(async (r) => {
-                    const j = await r.json();
-                    if (!r.ok) throw new Error(j.error || 'No se pudo buscar.');
-                    return j;
-                })
-                .then((j) => setRespuesta({ q: consulta, filas: Array.isArray(j) ? j : [], error: '' }))
-                .catch((e) => {
-                    if (e.name !== 'AbortError') setRespuesta({ q: consulta, filas: [], error: e.message || 'Error de red.' });
-                });
-        }, 250);
-        return () => { clearTimeout(espera); ctrl.abort(); };
-    }, [consulta, alcanza, trabajo.service_id]);
 
     useEffect(() => {
         const onKey = (e) => { if (e.key === 'Escape' && !guardando) onClose(); };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose, guardando]);
-
-    const idsElegidos = useMemo(() => new Set(elegidos.map((e) => e.id)), [elegidos]);
-
-    // El servidor ya los manda con los del servicio del trabajo primero. Aca
-    // solo se sacan los que ya estan elegidos.
-    const resultados = useMemo(
-        () => (alcanza && respuesta.q === consulta ? respuesta.filas.filter((e) => !idsElegidos.has(e.id)) : []),
-        [alcanza, respuesta, consulta, idsElegidos]
-    );
 
     const iniciales = useMemo(() => new Set((trabajo.operarios || []).map((o) => o.id)), [trabajo.operarios]);
     const huboCambios = elegidos.length !== iniciales.size || elegidos.some((e) => !iniciales.has(e.id));
@@ -722,9 +744,7 @@ function CoordinarModal({ trabajo, onClose, onGuardado }) {
 
     const agregar = (e) => {
         if (completo) return;
-        const nombre = [e.apellido, e.nombre].filter(Boolean).join(', ') + (e.legajo ? ` (leg. ${e.legajo})` : '');
-        setElegidos((prev) => [...prev, { id: e.id, nombre }]);
-        setBusqueda('');
+        setElegidos((prev) => [...prev, { id: e.id, nombre: nombreOperario(e) }]);
     };
     const quitar = (id) => setElegidos((prev) => prev.filter((e) => e.id !== id));
 
@@ -788,54 +808,15 @@ function CoordinarModal({ trabajo, onClose, onGuardado }) {
                     )))}
                 </div>
 
-                {!completo && (
-                    <input
-                        type="search"
-                        className="card"
-                        style={{ margin: '0.9rem 0 0', fontWeight: 'normal', width: '100%' }}
-                        placeholder="Buscar operario: 3 letras del nombre, apellido o legajo"
-                        value={busqueda}
-                        onChange={(e) => setBusqueda(e.target.value)}
-                        disabled={guardando}
-                        autoFocus
-                    />
-                )}
-                {(sobran > 0 || alcanza) && (
-                    <div style={{ maxHeight: '240px', overflowY: 'auto', marginTop: '0.4rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)' }}>
-                        {sobran > 0 ? (
-                            <div style={{ padding: '0.75rem', color: 'var(--error)', fontSize: '0.85rem' }}>
-                                Sobran {sobran}: hacen falta {necesarios}. Quitá {sobran === 1 ? 'uno' : sobran} para poder guardar.
-                            </div>
-                        ) : buscando ? (
-                            <div style={{ padding: '0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Buscando…</div>
-                        ) : respuesta.error ? (
-                            <div style={{ padding: '0.75rem', color: 'var(--error)', fontSize: '0.85rem' }}>{respuesta.error}</div>
-                        ) : resultados.length === 0 ? (
-                            <div style={{ padding: '0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                                Nadie con ese nombre o legajo entre los operarios activos.
-                            </div>
-                        ) : resultados.map((e) => (
-                            <button
-                                key={e.id}
-                                type="button"
-                                onClick={() => agregar(e)}
-                                disabled={guardando}
-                                style={{
-                                    display: 'flex', width: '100%', justifyContent: 'space-between', gap: '0.6rem', textAlign: 'left',
-                                    padding: '0.6rem 0.8rem', border: 'none', borderBottom: '1px solid var(--border-color)',
-                                    background: 'transparent', color: 'var(--text-main)', cursor: 'pointer', fontSize: '0.88rem', font: 'inherit',
-                                }}
-                            >
-                                <span>
-                                    {[e.apellido, e.nombre].filter(Boolean).join(', ')}
-                                    {e.legajo && <span style={{ color: 'var(--text-muted)' }}> · leg. {e.legajo}</span>}
-                                </span>
-                                <span style={{ color: e.servicio_id === trabajo.service_id ? 'var(--tono-verde)' : 'var(--text-muted)', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
-                                    {e.servicio_id === trabajo.service_id ? 'de este servicio' : (e.servicio_nombre || '')}
-                                </span>
-                            </button>
-                        ))}
+                {/* "Sobran" solo pasa en trabajos coordinados antes de que hubiera
+                    tope: con el cupo lleno no se busca. */}
+                {sobran > 0 ? (
+                    <div style={{ marginTop: '0.4rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', padding: '0.75rem', color: 'var(--error)', fontSize: '0.85rem' }}>
+                        Sobran {sobran}: hacen falta {necesarios}. Quitá {sobran === 1 ? 'uno' : sobran} para poder guardar.
                     </div>
+                ) : (
+                    <BuscadorOperarios serviceId={trabajo.service_id} elegidos={elegidos} onAgregar={agregar}
+                        disabled={guardando} lleno={completo} autoFocus />
                 )}
 
                 {elegidos.length > 0 && faltan > 0 && (
