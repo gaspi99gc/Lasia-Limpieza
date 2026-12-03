@@ -1,6 +1,6 @@
 # Estado: trabajos programados con aviso push
 
-Actualizado el 2026-10-08. El plan completo está en `plan_trabajos_programados.md`.
+Actualizado el 2026-12-03. El plan completo está en `plan_trabajos_programados.md`.
 
 ## Dónde estamos
 
@@ -217,6 +217,39 @@ supervisor elegido, así que a los supervisores casi no les llegaba nada.
   del servicio. Si se quiere que le lleguen, hay que sumar el rol en
   `src/app/api/cron/avisos/route.js`.
 
+## Novedades mensuales, parte Operaciones (2026-12-03, en dev)
+
+Para que Dirección facture a fin de mes las horas que se hicieron fuera del
+abono. Diseño: `docs/superpowers/specs/2026-12-02-novedades-mensuales-operaciones-design.md`.
+**Lleva migración:** `supabase/migrations/20261202_trabajos_hora_fin_confirmar.sql`
+(columnas `hora_fin`, `confirmado_por`, `confirmado_at` y `dias_antes >= -1`).
+Correrla **antes** de publicar: sin las columnas, la lista de trabajos y el
+cron dan error.
+
+- **Hora de fin obligatoria** al cargar y al editar ("Termina a las"). Si es
+  menor o igual que la de inicio, termina al día siguiente (de 22 a 2 h son
+  4 h). La tarjeta, los avisos y el historial muestran "13 a 17 h".
+- **Confirmar** (`POST /api/trabajos-programados/confirmar`): desde el día del
+  trabajo, Operaciones, la jefa operativa o admin dicen que salió como estaba
+  previsto ("Sí, salió así", un toque) o lo corrigen (horario y quiénes fueron;
+  si fueron de más, sube `operarios_necesarios`). Queda `estado = 'hecho'`, que
+  en pantalla dice **"Confirmado"**, con `confirmado_por/at`. "Marcar como
+  hecho" ya no existe: a `hecho` solo se llega por `/confirmar`. Se puede
+  corregir después o deshacer (PATCH a `pendiente`, limpia `confirmado_*`).
+- **"Para confirmar"** arriba de todo en `/trabajos`: los que ya pasaron sin
+  confirmar, con el botón "✓ Confirmar" y el contador "N para confirmar".
+- **Aviso del día siguiente** (`dias_antes = -1`): a las 8, el día después de
+  un trabajo sin confirmar, **solo a Operaciones** (y al admin si es
+  "(prueba)"), con el botón "Confirmar" → `/trabajos?confirmar=<id>`. Sale una
+  vez; si nadie confirma, queda en "Para confirmar".
+- **Cada supervisor ve solo sus trabajos** (lista e historial): los de sus
+  servicios según el operativo y los que le asignaron a mano. Si el operativo
+  no se lee, solo los asignados a mano. Antes veían todos.
+- **`/novedades` "Novedades mensuales"** (Dirección y admin, solo lectura): mes
+  calendario, abre en el mes anterior, horas por servicio = (fin − inicio) ×
+  operarios. Lo no confirmado aparece aparte y no suma. Baja Excel.
+- Lo de Compras (insumos con monto) va en una segunda parte.
+
 ## Correr el cron a mano
 
 `CRON_SECRET` está en Vercel (Production, sensible) desde el 2026-10-05. Vercel
@@ -340,9 +373,16 @@ estaba en `dev`.
 
 ## Archivos del sistema
 
-- `src/lib/trabajos.js` — fechas en hora argentina, días de aviso, nombres
-- `src/lib/trabajos-server.js` — quién hace la acción (nombre real) e historial
+- `src/lib/trabajos.js` — fechas en hora argentina, días de aviso, nombres,
+  horas de un trabajo y `validarConfirmacion`
+- `src/lib/trabajos-server.js` — quién hace la acción (nombre real), historial,
+  `reemplazarOperarios` y `filtroDelSupervisor`
 - `src/app/api/trabajos-programados/coordinar/route.js` — elegir operarios
+- `src/app/api/trabajos-programados/confirmar/route.js` — confirmar o corregir
+- `src/app/trabajos/ConfirmarModal.jsx` y `src/app/trabajos/BuscadorOperarios.jsx`
+- `src/lib/novedades.js` — armar el mes y las filas del Excel
+- `src/app/api/novedades/route.js` y `src/app/novedades/page.js` — Novedades mensuales
+- `supabase/migrations/20261202_trabajos_hora_fin_confirmar.sql`
 - `src/app/api/trabajos-programados/operarios/route.js` — legajo activo (solo
   Operaciones/admin, sin datos personales)
 - `src/app/api/trabajos-programados/historial/route.js`
