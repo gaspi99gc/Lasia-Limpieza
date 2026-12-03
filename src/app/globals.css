@@ -6547,6 +6547,71 @@ tbody tr:hover {
   background: var(--color-surface);
 }
 
+/* Confirmar: lo previsto de un vistazo, con las horas que se van a facturar a
+   la derecha. Si salio asi, un toque. */
+.confirmar-resumen {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.1rem;
+  padding: 0.95rem 1.1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--color-muted-surface);
+}
+
+.confirmar-resumen__horario {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.confirmar-resumen__gente {
+  margin-top: 0.2rem;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.confirmar-resumen__total {
+  flex: none;
+  margin-left: auto;
+  padding-left: 1rem;
+  border-left: 1px solid var(--border-color);
+  text-align: right;
+}
+
+.confirmar-resumen__total strong {
+  display: block;
+  font-size: 1.55rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.confirmar-resumen__total span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.confirmar-motivo {
+  margin: 0.9rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--tono-ambar);
+}
+
+.confirmar-cuenta {
+  margin-top: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.confirmar-cuenta strong {
+  color: var(--text-main);
+}
+
 /* Cuantos operarios hacen falta: con el dedo, sin teclado. */
 .stepper {
   display: inline-flex;
