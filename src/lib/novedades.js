@@ -4,7 +4,7 @@
 //
 // Funciones puras: las usan la API y la pantalla. Imports relativos (no '@/')
 // para que los tests de node las puedan cargar.
-import { estaConfirmado, fmtFecha, fmtHorario, horasDecimal, minutosTrabajo } from './trabajos.js';
+import { INICIO_CONFIRMAR, anteriorAlInicio, estaConfirmado, fmtFecha, fmtHorario, horasDecimal, minutosTrabajo } from './trabajos.js';
 
 const MES_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -13,6 +13,15 @@ const MES_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 export function mesAnterior(hoy) {
     const [a, m] = String(hoy).slice(0, 7).split('-').map(Number);
     return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
+}
+
+// Novedades arranca en diciembre de 2026 (ver INICIO_CONFIRMAR): la pantalla
+// abre en el mes anterior, pero nunca en uno de antes.
+export const MES_INICIO = INICIO_CONFIRMAR.slice(0, 7);
+
+export function mesPorDefecto(hoy) {
+    const m = mesAnterior(hoy);
+    return m < MES_INICIO ? MES_INICIO : m;
 }
 
 // '2026-11' -> { desde: '2026-11-01', hasta: '2026-11-30' }. Mes calendario.
@@ -63,6 +72,7 @@ const porFechaYHora = (a, b) => a.fecha.localeCompare(b.fecha) || a.desde.locale
  *   viejos sin hora de fin. Aparte y sin sumar: el director no tiene que ver
  *   horas de algo que no se sabe si se hizo, pero tampoco perderlo de vista.
  * - Cancelados y los de hoy en adelante sin confirmar no aparecen.
+ * - Los de antes de diciembre de 2026 tampoco: quedaron como estaban.
  */
 export function armarNovedades(trabajos, hoy) {
     const servicios = new Map();
@@ -70,6 +80,7 @@ export function armarNovedades(trabajos, hoy) {
     let totalMinutos = 0;
 
     for (const t of trabajos || []) {
+        if (anteriorAlInicio(t)) continue;
         if (estaConfirmado(t)) {
             const f = aFila(t, true);
             const s = servicios.get(t.service_id) || { service_id: t.service_id, nombre: f.servicio, minutos: 0, trabajos: [] };

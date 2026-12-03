@@ -1,14 +1,15 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
 import { hoyArgentina, nombreOperario } from '@/lib/trabajos';
-import { armarNovedades, mesAnterior, rangoMes } from '@/lib/novedades';
+import { armarNovedades, mesPorDefecto, rangoMes } from '@/lib/novedades';
 
 // Novedades mensuales: lo que se hizo fuera del abono en un mes, para que
 // Direccion lo facture. Por ahora, las horas de los trabajos programados (las
 // confirma Operaciones al dia siguiente). Despues se suma lo de Compras.
 //
-// GET ?mes=YYYY-MM (por defecto, el mes anterior). Mes calendario, segun la
-// fecha del trabajo. Solo lectura.
+// GET ?mes=YYYY-MM (por defecto, el mes anterior, pero nunca antes de
+// diciembre de 2026, cuando arranco). Mes calendario, segun la fecha del
+// trabajo. Solo lectura.
 
 export async function GET(request) {
     const denied = await denyUnlessRole(request, ['admin', 'direccion']);
@@ -16,7 +17,7 @@ export async function GET(request) {
 
     try {
         const hoy = hoyArgentina();
-        const mes = new URL(request.url).searchParams.get('mes') || mesAnterior(hoy);
+        const mes = new URL(request.url).searchParams.get('mes') || mesPorDefecto(hoy);
         const rango = rangoMes(mes);
         if (!rango) return Response.json({ error: 'Mes inválido.' }, { status: 400 });
 

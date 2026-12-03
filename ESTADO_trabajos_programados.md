@@ -248,6 +248,12 @@ cron dan error.
 - **`/novedades` "Novedades mensuales"** (Dirección y admin, solo lectura): mes
   calendario, abre en el mes anterior, horas por servicio = (fin − inicio) ×
   operarios. Lo no confirmado aparece aparte y no suma. Baja Excel.
+- **Arranca el 1/12/2026** (`INICIO_CONFIRMAR` en `src/lib/trabajos.js`,
+  decisión del usuario del 2026-12-03). Lo de octubre y noviembre quedó como
+  estaba: no se confirma, no aparece en "Para confirmar" (va a "Ver los
+  terminados") y no entra en Novedades, que nunca abre antes de diciembre. Lo
+  de diciembre en adelante sí va con el sistema nuevo: el 20 (Evento, 1/12) se
+  cargó sin hora de fin y hay que ponérsela al confirmarlo.
 - Lo de Compras (insumos con monto) va en una segunda parte.
 
 ## Correr el cron a mano

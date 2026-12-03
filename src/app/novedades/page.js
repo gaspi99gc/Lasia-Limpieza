@@ -5,7 +5,7 @@ import MainLayout from '@/components/MainLayout';
 import { notify } from '@/lib/toast';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 import { fmtDuracion, hoyArgentina } from '@/lib/trabajos';
-import { filasExcel, mesAnterior } from '@/lib/novedades';
+import { MES_INICIO, filasExcel, mesPorDefecto } from '@/lib/novedades';
 
 // Novedades mensuales: lo que se hizo fuera del abono, por servicio, para
 // facturarlo. Lo mira el director a principio de mes, por eso abre en el mes
@@ -76,7 +76,7 @@ function Columnas() {
 }
 
 export default function NovedadesPage() {
-    const [mes, setMes] = useState(() => mesAnterior(hoyArgentina()));
+    const [mes, setMes] = useState(() => mesPorDefecto(hoyArgentina()));
     const [datos, setDatos] = useState(null);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState('');
@@ -122,7 +122,7 @@ export default function NovedadesPage() {
                     <div className="nov-controles">
                         <label className="nov-mes">
                             <span>Mes</span>
-                            <input type="month" className="card" value={mes}
+                            <input type="month" className="card" value={mes} min={MES_INICIO}
                                 onChange={(e) => { if (e.target.value) setMes(e.target.value); }} />
                         </label>
                         <button className="btn btn-secondary" onClick={bajarExcel} disabled={cargando || !datos || vacio}>

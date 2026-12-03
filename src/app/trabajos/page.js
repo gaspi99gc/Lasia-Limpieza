@@ -13,7 +13,7 @@ import BuscadorOperarios from './BuscadorOperarios';
 import ConfirmarModal from './ConfirmarModal';
 import {
     AVISOS_DIAS_ANTES, CONFIRMAR_DIAS_ANTES, MAX_INTENTOS_AVISO, VISPERA_DIAS_ANTES, diasEntre, fmtDuracion, fmtFecha,
-    estaConfirmado, fmtHorario, hoyArgentina, minutosTrabajo, nombreOperario, puedeConfirmar, sumarDias,
+    anteriorAlInicio, estaConfirmado, estaTerminado, fmtHorario, hoyArgentina, minutosTrabajo, nombreOperario, puedeConfirmar, sumarDias,
 } from '@/lib/trabajos';
 
 // Trabajos programados: los especiales que se acuerdan con el cliente para una
@@ -247,14 +247,13 @@ export default function TrabajosPage() {
         }
     }, [cargando, role, trabajos, puedeEditar]);
 
-    // "Ver los terminados" muestra SOLO los confirmados y cancelados, no todo
-    // junto: es la forma de encontrar uno que se cerró, sin la agenda en el
-    // medio. Un "hecho" viejo sin hora de fin no está terminado.
+    // "Ver los terminados" muestra SOLO los confirmados, cancelados y los de
+    // antes de diciembre (quedaron como estaban), no todo junto: es la forma de
+    // encontrar uno que se cerró, sin la agenda en el medio.
     const visibles = useMemo(() => {
-        const terminado = (t) => estaConfirmado(t) || t.estado === 'cancelado';
         const q = normalizeText(busqueda);
         return trabajos.filter((t) =>
-            terminado(t) === verHechos
+            estaTerminado(t) === verHechos
             && (!q || normalizeText(`${t.titulo} ${t.servicio_nombre || ''} ${t.descripcion || ''}`).includes(q)));
     }, [trabajos, busqueda, verHechos]);
 
@@ -272,7 +271,7 @@ export default function TrabajosPage() {
     // Los que ya pasaron y nadie confirmo: sin confirmar no se facturan.
     const paraConfirmar = useMemo(
         () => trabajos.filter((t) => {
-            if (estaConfirmado(t) || t.estado === 'cancelado') return false;
+            if (estaTerminado(t)) return false;
             const d = diasHasta(t.fecha);
             return d !== null && d < 0;
         }).length,
@@ -317,12 +316,13 @@ export default function TrabajosPage() {
         const dias = diasHasta(t.fecha);
         const tono = tonoDe(t, dias);
         const confirmado = estaConfirmado(t);
-        // Un "hecho" de antes de que existiera confirmar, sin hora de fin: no
-        // se puede facturar hasta completarla.
-        const est = t.estado === 'hecho' && !confirmado
-            ? { label: 'Falta la hora de fin', tono: 'ambar' }
+        // De antes de diciembre: quedó como estaba, sin confirmar ni coordinar.
+        const viejo = anteriorAlInicio(t);
+        // Un "hecho" sin hora de fin no se puede facturar hasta completarla.
+        const est = viejo && t.estado === 'hecho' ? { label: 'Hecho' }
+            : t.estado === 'hecho' && !confirmado ? { label: 'Falta la hora de fin', tono: 'ambar' }
             : ESTADOS[t.estado] || ESTADOS.pendiente;
-        const terminado = confirmado || t.estado === 'cancelado';
+        const terminado = estaTerminado(t);
         const confirmable = puedeConfirmar(t, hoyArgentina());
         const avisos = estadoAvisos(t);
         const supervision = supervisionDe(t, supsServicio);
@@ -384,13 +384,13 @@ export default function TrabajosPage() {
                         {/* Antes del día: coordinar. Desde el día: confirmar cómo
                             salió (eso es lo que se factura). El día mismo todavía
                             se pueden tocar los operarios. */}
-                        {puedeEditar && t.estado === 'pendiente' && !confirmable && (
+                        {puedeEditar && !viejo && t.estado === 'pendiente' && !confirmable && (
                             <button className="btn btn-primary" onClick={() => setCoordinando(t)}>✓ Coordinar</button>
                         )}
                         {puedeEditar && confirmable && !confirmado && (
                             <button className="btn btn-primary" onClick={() => setConfirmando(t)}>✓ Confirmar</button>
                         )}
-                        {puedeEditar && (t.estado === 'pendiente' || t.estado === 'coordinado') && (dias === 0 || (t.estado === 'coordinado' && !confirmable)) && (
+                        {puedeEditar && !viejo && (t.estado === 'pendiente' || t.estado === 'coordinado') && (dias === 0 || (t.estado === 'coordinado' && !confirmable)) && (
                             <button className="agenda-accion" onClick={() => setCoordinando(t)}>Operarios</button>
                         )}
                         {puedeEditar && confirmado && (

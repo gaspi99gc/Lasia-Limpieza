@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validarConfirmacion } from '../src/lib/trabajos.js';
 
-const base = { fecha: '2026-11-30', estado: 'coordinado', hora_inicio: '13:00:00', hora_fin: '17:00:00', operarios_necesarios: 2, operarios: [5, 9] };
-const hoy = '2026-12-02';
+const base = { fecha: '2026-12-30', estado: 'coordinado', hora_inicio: '13:00:00', hora_fin: '17:00:00', operarios_necesarios: 2, operarios: [5, 9] };
+const hoy = '2027-01-02';
 
 test('"Sí, salió así": confirma sin cambios', () => {
     assert.deepEqual(validarConfirmacion({ trabajo: base, hoy }), { cambios: {}, operarios: [5, 9] });
@@ -19,7 +19,7 @@ test('trabajo viejo sin hora de fin: pide la hora', () => {
 });
 
 test('antes de la fecha no se confirma', () => {
-    assert.equal(validarConfirmacion({ trabajo: { ...base, fecha: '2026-12-03' }, hoy }).error, 'Todavía no llegó el día del trabajo.');
+    assert.equal(validarConfirmacion({ trabajo: { ...base, fecha: '2027-01-03' }, hoy }).error, 'Todavía no llegó el día del trabajo.');
 });
 
 test('nunca coordinado: hay que elegir quiénes fueron', () => {
@@ -52,4 +52,9 @@ test('hora con formato inválido, operario inválido, tope y cancelados', () => 
 test('uno ya confirmado se puede corregir', () => {
     const r = validarConfirmacion({ trabajo: { ...base, estado: 'hecho' }, hoy, hora_inicio: '12:00' });
     assert.deepEqual(r, { cambios: { hora_inicio: '12:00' }, operarios: [5, 9] });
+});
+
+test('los de antes de diciembre no se confirman', () => {
+    assert.equal(validarConfirmacion({ trabajo: { ...base, fecha: '2026-11-19' }, hoy }).error,
+        'Los trabajos de antes de diciembre no se confirman.');
 });
