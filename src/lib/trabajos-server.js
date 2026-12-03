@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/authCookie';
+import { nombreOperario } from '@/lib/trabajos';
 
 // Lo que comparten las rutas de trabajos programados del lado del servidor.
 
@@ -25,6 +26,70 @@ export async function quienEs(request) {
         if (u) quien = [u.name, u.surname].filter(Boolean).join(' ').trim() || u.username || quien;
     }
     return quien;
+}
+
+/**
+ * Deja en trabajos_operarios exactamente a `elegidos` (la lista completa, no
+ * un delta): agrega a los que faltan y quita a los que sobran. Lo usan
+ * coordinar y confirmar.
+ *
+ * A los que entran se les exige existir y estar activos: no se asigna a
+ * alguien dado de baja. Los que ya estaban no se tocan aunque despues les
+ * hayan dado la baja: sacarlos es decision de Operaciones.
+ *
+ * No escribe el historial: devuelve los asientos (operario_agregado /
+ * operario_quitado) para que la ruta los sume a los suyos. { error } si alguno
+ * de los que entran no sirve; en ese caso no se cambio nada.
+ */
+export async function reemplazarOperarios(trabajoId, elegidos, quien) {
+    const { data: actuales, error: errActuales } = await supabase
+        .from('trabajos_operarios')
+        .select('employee_id')
+        .eq('trabajo_id', trabajoId);
+    if (errActuales) throw errActuales;
+
+    const tenia = new Set((actuales || []).map((o) => Number(o.employee_id)));
+    const agregar = elegidos.filter((e) => !tenia.has(e));
+    const quitar = [...tenia].filter((e) => !elegidos.includes(e));
+
+    // Los nombres de todos los que entran o salen, para el historial.
+    const tocados = [...agregar, ...quitar];
+    const { data: emps, error: errEmps } = tocados.length
+        ? await supabase.from('employees').select('id, nombre, apellido, legajo, fecha_baja').in('id', tocados)
+        : { data: [], error: null };
+    if (errEmps) throw errEmps;
+    const porId = new Map((emps || []).map((e) => [Number(e.id), e]));
+
+    for (const e of agregar) {
+        const emp = porId.get(e);
+        if (!emp) return { error: 'Uno de los operarios no existe en el legajo.' };
+        if (emp.fecha_baja) return { error: `${nombreOperario(emp)} está dado de baja.` };
+    }
+
+    if (agregar.length) {
+        const { error } = await supabase
+            .from('trabajos_operarios')
+            .upsert(
+                agregar.map((e) => ({ trabajo_id: trabajoId, employee_id: e, asignado_por: quien })),
+                { onConflict: 'trabajo_id,employee_id', ignoreDuplicates: true }
+            );
+        if (error) throw error;
+    }
+    if (quitar.length) {
+        const { error } = await supabase
+            .from('trabajos_operarios')
+            .delete()
+            .eq('trabajo_id', trabajoId)
+            .in('employee_id', quitar);
+        if (error) throw error;
+    }
+
+    return {
+        asientos: [
+            ...agregar.map((e) => ({ trabajo_id: trabajoId, campo: 'operario_agregado', valor_nuevo: nombreOperario(porId.get(e)) })),
+            ...quitar.map((e) => ({ trabajo_id: trabajoId, campo: 'operario_quitado', valor_anterior: nombreOperario(porId.get(e) || { id: e }) })),
+        ],
+    };
 }
 
 /**

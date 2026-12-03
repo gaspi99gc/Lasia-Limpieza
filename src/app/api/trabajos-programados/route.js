@@ -15,7 +15,9 @@ import { ROLES_ESCRITURA, ROLES_LECTURA, quienEs, registrarHistorial } from '@/l
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 'coordinado' no se acepta aca: coordinar es elegir quienes van, y eso pasa
 // por /coordinar. Asi el boton no queda en un "ya esta" sin saber con quien.
-const ESTADOS_PATCH = ['pendiente', 'hecho', 'cancelado'];
+// 'hecho' (Confirmado) tampoco: confirmar pide hora de fin y quienes fueron, y
+// pasa por /confirmar. Volver a 'pendiente' es "deshacer la confirmacion".
+const ESTADOS_PATCH = ['pendiente', 'cancelado'];
 
 const limpiar = (v) => (typeof v === 'string' ? v.trim() : '') || null;
 
@@ -160,8 +162,8 @@ export async function POST(request) {
 }
 
 /**
- * PATCH: editar un trabajo, marcarlo hecho/cancelado o volverlo a sin
- * coordinar. Cada campo que cambia queda en el historial.
+ * PATCH: editar un trabajo, cancelarlo o volverlo a sin coordinar (tambien
+ * deshace una confirmacion). Cada campo que cambia queda en el historial.
  */
 export async function PATCH(request) {
     const denied = await denyUnlessRole(request, ROLES_ESCRITURA);
@@ -240,21 +242,27 @@ export async function PATCH(request) {
             if (body.estado === 'coordinado') {
                 return Response.json({ error: 'Para coordinar, elegí qué operarios van con "Coordinar".' }, { status: 400 });
             }
+            if (body.estado === 'hecho') {
+                return Response.json({ error: 'Para darlo por hecho, usá «Confirmar».' }, { status: 400 });
+            }
             if (!ESTADOS_PATCH.includes(body.estado)) {
                 return Response.json({ error: 'Estado inválido.' }, { status: 400 });
             }
             cambios.estado = body.estado;
-            // Al volver a pendiente se limpia quien lo coordino: si no, queda
-            // diciendo que alguien lo resolvio cuando esta sin resolver de nuevo.
+            // Al volver a pendiente se limpia quien lo coordino y quien lo
+            // confirmo: si no, queda diciendo que alguien lo resolvio cuando
+            // esta sin resolver de nuevo.
             if (body.estado === 'pendiente') {
                 cambios.coordinado_por = null;
                 cambios.coordinado_at = null;
+                cambios.confirmado_por = null;
+                cambios.confirmado_at = null;
             }
         }
 
         // Solo lo que de verdad cambia: guardar el formulario sin tocar nada no
         // tiene que llenar el historial de renglones vacios.
-        const campos = Object.keys(cambios).filter((k) => !k.startsWith('coordinado_'));
+        const campos = Object.keys(cambios).filter((k) => !k.startsWith('coordinado_') && !k.startsWith('confirmado_'));
         const comparable = (k, v) => ((k === 'hora_inicio' || k === 'hora_fin') && v ? String(v).slice(0, 5) : v ?? null);
         const distintos = campos.filter((k) => comparable(k, antes[k]) !== comparable(k, cambios[k]));
         if (!distintos.length) return Response.json(antes);
