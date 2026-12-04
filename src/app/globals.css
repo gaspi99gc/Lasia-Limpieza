@@ -6252,6 +6252,67 @@ tbody tr:hover {
   font-size: 1.25rem;
 }
 
+/* Numero de FAO (2026-12-04): arriba de todo, solo en las FAO. El numero va
+   grande porque es lo que se busca cuando un operario tiene que entrar. */
+.doc-fao {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+  padding: 0.7rem 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.doc-fao__etiqueta {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.doc-fao__numero {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 24rem;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.doc-fao__numero::placeholder {
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.doc-fao__numero:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.doc-fao__numero[readonly] {
+  border-color: transparent;
+  padding-left: 0;
+}
+
+.doc-fao__acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .nomina__cabeza {
   display: flex;
   align-items: center;

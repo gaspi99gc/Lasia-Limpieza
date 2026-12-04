@@ -10,7 +10,7 @@ import { getSessionUser } from '@/lib/session';
 import { notify } from '@/lib/toast';
 import { diasEntre, hoyArgentina } from '@/lib/trabajos';
 import { downloadWorkbook } from '@/lib/xlsx-download';
-import { nombreArchivoNomina } from '@/lib/nomina-documentacion';
+import { limpiarNumeroFao, llevaNumeroFao, nombreArchivoNomina } from '@/lib/nomina-documentacion';
 import { fechasSugeridas, nombreArchivoWord, plantillaDe } from '@/lib/plantillas-documentacion';
 import {
     avisarCambioVencimientos, cuandoVence, textoPendientes, textoRepeticion, tonoVencimiento,
@@ -187,6 +187,10 @@ export default function DocumentacionDetallePage() {
         const tono = tonoVencimiento(dias);
         contenido = (
             <>
+                {/* Solo en las FAO (hoy las cuatro de Zara), arriba de todo. */}
+                {llevaNumeroFao(v.titulo) && (
+                    <NumeroFao vencimientoId={v.id} valor={v.numero_fao} puedeEditar={puedeEnviar} onGuardado={cargar} />
+                )}
                 <article className="agenda-lista agenda-fila doc-cabecera">
                     <HojaFecha fecha={v.fecha} tono={tono} />
                     <div className="agenda-cuerpo">
@@ -306,6 +310,69 @@ export default function DocumentacionDetallePage() {
                 )}
             </div>
         </MainLayout>
+    );
+}
+
+// El número de FAO: la autorización del cliente para que entren los operarios
+// (2026-12-04). Lo anotan los mismos que mandan la documentación. "✓ Hecho" no
+// lo borra: queda el último hasta que se anote el nuevo. Vacío y Guardar lo
+// borra.
+function NumeroFao({ vencimientoId, valor, puedeEditar, onGuardado }) {
+    const [texto, setTexto] = useState(valor || '');
+    const [guardando, setGuardando] = useState(false);
+
+    useEffect(() => { setTexto(valor || ''); }, [valor]);
+
+    const limpio = limpiarNumeroFao(texto);
+    const cambiado = !limpio.error && limpio.numero !== (valor || null);
+
+    const guardar = async () => {
+        if (limpio.error) { notify.error(limpio.error); return; }
+        setGuardando(true);
+        try {
+            const r = await pedir('/api/vencimientos', {
+                method: 'PATCH',
+                body: JSON.stringify({ id: vencimientoId, accion: 'numero_fao', numero_fao: texto }),
+            });
+            notify.success(r.numero_fao ? 'Número de FAO guardado.' : 'Número de FAO borrado.');
+            await onGuardado();
+        } catch (e) {
+            notify.error(e.message);
+        } finally {
+            setGuardando(false);
+        }
+    };
+
+    return (
+        <form
+            className="doc-fao"
+            onSubmit={(e) => { e.preventDefault(); if (cambiado && !guardando) guardar(); }}
+        >
+            <label className="doc-fao__etiqueta" htmlFor="numero-fao">N° de FAO</label>
+            <input
+                id="numero-fao"
+                className="doc-fao__numero"
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setTexto(valor || ''); }}
+                placeholder={puedeEditar ? 'Anotá el número de autorización' : 'Sin cargar'}
+                maxLength={40}
+                autoComplete="off"
+                spellCheck={false}
+                readOnly={!puedeEditar}
+                disabled={guardando}
+            />
+            {puedeEditar && (cambiado || limpio.error) && (
+                <div className="doc-fao__acciones">
+                    <button type="submit" className="btn btn-primary" disabled={guardando || !cambiado}>
+                        {guardando ? 'Guardando…' : 'Guardar'}
+                    </button>
+                    <button type="button" className="agenda-accion" onClick={() => setTexto(valor || '')} disabled={guardando}>
+                        Cancelar
+                    </button>
+                </div>
+            )}
+        </form>
     );
 }
 

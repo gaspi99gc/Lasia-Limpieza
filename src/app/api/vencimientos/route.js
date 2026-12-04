@@ -3,6 +3,7 @@ import { denyUnlessRole } from '@/lib/apiAuth';
 import { getSessionFromRequest } from '@/lib/authCookie';
 import { ROLES_VER, ROLES_ENVIO, ROLES_GESTION, siguienteFecha } from '@/lib/vencimientos';
 import { limpiarBajas, nominaVigente, quienEs, registrarEnvio, resumenVigente } from '@/lib/nomina-documentacion-server';
+import { limpiarNumeroFao, llevaNumeroFao } from '@/lib/nomina-documentacion';
 
 // Documentación mensual (ex Vencimientos de RRHH): lo que hay que presentar a
 // los clientes en una fecha, una sola vez o cada N meses. Avisan por push a
@@ -83,7 +84,7 @@ export async function GET(request) {
             const id = Number(searchParams.get('id'));
             const { data: vencimiento, error } = await supabase
                 .from('rrhh_vencimientos')
-                .select(`${CAMPOS}, anulado_at`)
+                .select(`${CAMPOS}, numero_fao, anulado_at`)
                 .eq('id', id || 0)
                 .maybeSingle();
             if (error) throw error;
@@ -151,8 +152,9 @@ export async function POST(request) {
     }
 }
 
-// Editar ({ id, ...campos }), marcar hecho ({ id, accion: 'hecho' }) o "Ya la
-// mandé" ({ id, accion: 'enviados' }). Solo admin y RRHH.
+// Editar ({ id, ...campos }), marcar hecho ({ id, accion: 'hecho' }), "Ya la
+// mandé" ({ id, accion: 'enviados' }) o el número de FAO ({ id, accion:
+// 'numero_fao', numero_fao }).
 export async function PATCH(request) {
     const denied = await denyUnlessRole(request, ROLES_ENVIO);
     if (denied) return denied;
@@ -160,9 +162,9 @@ export async function PATCH(request) {
     try {
         const session = await getSessionFromRequest(request);
         const body = await request.json();
-        // Mandar ("Hecho", "Ya la mandé") lo hacen todos los de ROLES_ENVIO;
-        // editar, solo admin y RRHH.
-        const esEnvio = body?.accion === 'hecho' || body?.accion === 'enviados';
+        // Mandar ("Hecho", "Ya la mandé") y anotar el número de FAO lo hacen
+        // todos los de ROLES_ENVIO; editar, solo admin y RRHH.
+        const esEnvio = ['hecho', 'enviados', 'numero_fao'].includes(body?.accion);
         if (!esEnvio && !ROLES_GESTION.includes(session?.role)) {
             return Response.json({ error: 'No tenés permiso para acceder a estos datos.' }, { status: 403 });
         }
@@ -171,13 +173,29 @@ export async function PATCH(request) {
 
         const { data: actual, error: eActual } = await supabase
             .from('rrhh_vencimientos')
-            .select('id, fecha, cada_meses, dia_mes, estado, anulado_at')
+            .select('id, titulo, fecha, cada_meses, dia_mes, estado, anulado_at')
             .eq('id', id)
             .maybeSingle();
         if (eActual) throw eActual;
         if (!actual || actual.anulado_at) return Response.json({ error: 'Esa documentación no existe.' }, { status: 404 });
 
         const quien = await quienEs(session);
+
+        // El número de FAO: solo en las FAO. "✓ Hecho" no lo borra; queda el
+        // último hasta que se anote el nuevo.
+        if (body.accion === 'numero_fao') {
+            if (!llevaNumeroFao(actual.titulo)) {
+                return Response.json({ error: 'Esta documentación no lleva número de FAO.' }, { status: 400 });
+            }
+            const { numero, error: invalido } = limpiarNumeroFao(body.numero_fao);
+            if (invalido) return Response.json({ error: invalido }, { status: 400 });
+            const { error } = await supabase
+                .from('rrhh_vencimientos')
+                .update({ numero_fao: numero, actualizado_por: quien, updated_at: new Date().toISOString() })
+                .eq('id', id);
+            if (error) throw error;
+            return Response.json({ numero_fao: numero });
+        }
 
         if (body.accion === 'hecho') {
             if (actual.estado !== 'pendiente') {

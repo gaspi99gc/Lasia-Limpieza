@@ -47,6 +47,24 @@ export function resumenNomina(filas) {
     return out;
 }
 
+// El número de FAO es la autorización del cliente para que entren los
+// operarios (pedido del usuario, 2026-12-04). Lo llevan solo las FAO, que hoy
+// son las cuatro de Zara: se reconocen por el título, así una FAO nueva lo
+// trae sola. Las demás documentaciones siguen como estaban.
+export function llevaNumeroFao(titulo) {
+    return /^\s*FAO\b/i.test(String(titulo ?? ''));
+}
+
+const MAX_NUMERO_FAO = 40;
+
+// Lo que se escribe en el campo: sin espacios de más. Vacío = se borra.
+// Devuelve { numero } o { error }.
+export function limpiarNumeroFao(valor) {
+    const numero = String(valor ?? '').replace(/\s+/g, ' ').trim();
+    if (numero.length > MAX_NUMERO_FAO) return { error: 'El número de FAO es muy largo.' };
+    return { numero: numero || null };
+}
+
 // 'Nomina FAO ZARA TOM 2026-12.xlsx'. Algunos títulos traen "/" y Windows no
 // acepta esos caracteres en un nombre de archivo.
 export function nombreArchivoNomina(titulo, fecha) {
