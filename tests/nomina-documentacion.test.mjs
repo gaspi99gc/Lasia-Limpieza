@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { estaDeBaja, dniDeCelda, snapshotNomina, resumenNomina, nombreArchivoNomina } from '../src/lib/nomina-documentacion.js';
+import { estaDeBaja, dniDeCelda, snapshotNomina, resumenNomina, nombreArchivoNomina, llevaNumeroFao, limpiarNumeroFao } from '../src/lib/nomina-documentacion.js';
 
 test('estaDeBaja', () => {
     assert.equal(estaDeBaja({ estado_empleado: 'Activo', fecha_baja: null }), false);
@@ -43,4 +43,25 @@ test('nombreArchivoNomina limpia caracteres que Windows no acepta', () => {
         nombreArchivoNomina('DOCU POSIBLES REEMPLAZOS WE WORK BUTTY / CORRIENTES', '2026-11-28'),
         'Nomina DOCU POSIBLES REEMPLAZOS WE WORK BUTTY - CORRIENTES 2026-11.xlsx'
     );
+});
+
+// Número de FAO (2026-12-04): la autorización del cliente para que entren los
+// operarios. Solo en las FAO (hoy las cuatro de Zara); las demás, como están.
+test('llevaNumeroFao: solo las documentaciones que son una FAO', () => {
+    assert.equal(llevaNumeroFao('FAO ZARA UNI'), true);
+    assert.equal(llevaNumeroFao('  fao zara tom'), true);
+    assert.equal(llevaNumeroFao('Documentacion WeWork Butty'), false);
+    assert.equal(llevaNumeroFao('DOCU PAOLINI'), false);
+    assert.equal(llevaNumeroFao('FAOTEX'), false);
+    assert.equal(llevaNumeroFao(null), false);
+});
+
+test('limpiarNumeroFao: sin espacios de más, vacío borra, con tope', () => {
+    assert.deepEqual(limpiarNumeroFao('  123 456 '), { numero: '123 456' });
+    assert.deepEqual(limpiarNumeroFao('FAO-2026/0042'), { numero: 'FAO-2026/0042' });
+    assert.deepEqual(limpiarNumeroFao(98765), { numero: '98765' });
+    assert.deepEqual(limpiarNumeroFao('   '), { numero: null });
+    assert.deepEqual(limpiarNumeroFao(null), { numero: null });
+    assert.equal(limpiarNumeroFao('9'.repeat(41)).error, 'El número de FAO es muy largo.');
+    assert.deepEqual(limpiarNumeroFao('9'.repeat(40)), { numero: '9'.repeat(40) });
 });
