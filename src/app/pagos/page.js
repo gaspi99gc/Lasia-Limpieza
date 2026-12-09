@@ -6,6 +6,7 @@ import { getSessionUser } from '@/lib/session';
 import { notify } from '@/lib/toast';
 import { formatArgentinaDate } from '@/lib/datetime';
 import { normalizeText } from '@/lib/search';
+import { esFilaTotal } from '@/lib/planillas-pago';
 import useIsMobile from '@/hooks/useIsMobile';
 import AdelantoUnicoModal from '@/components/AdelantoUnicoModal';
 
@@ -252,7 +253,7 @@ export default function PagosPage() {
     const closeModal = () => { setModalOpen(false); setEditingId(null); setLineSearch(''); setImportInfo(null); };
 
     // Importa un Excel: columna 1 = operario, columna 2 = monto. Saltea el
-    // encabezado (fila 1), las filas vacias y la fila de total (TOTAL/SUMA).
+    // encabezado (fila 1), las filas vacias y la fila de total (ver esFilaTotal).
     const handleImportExcel = async (file) => {
         if (!file) return;
         try {
@@ -292,7 +293,6 @@ export default function PagosPage() {
 
             // Salteamos la fila de encabezado.
             const dataRows = rows.slice(1);
-            const esFilaTotal = (op) => /^(total|totales|suma|sumatoria)\b/i.test(op.trim());
             const imported = dataRows
                 .map(r => ({
                     operario: (r?.[elegida.idxPersona] ?? '').toString().trim(),
