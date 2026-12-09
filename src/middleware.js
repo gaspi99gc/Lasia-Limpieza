@@ -53,10 +53,10 @@ const API_ROLE_RULES = [
     // la escritura: crear, editar, "Hecho" y borrar es solo de admin y RRHH.
     { prefix: '/api/vencimientos', roles: ROLES_VER },
     // Clientes (2026-12-02): los contactos que maneja Compras. La jefa
-    // operativa y Operaciones los consultan; la ruta corta la escritura a
-    // admin y Compras. El detalle del servicio muestra el cliente a todos por
-    // /api/services/[id], no por acá.
-    { prefix: '/api/clients', roles: ['admin', 'purchases', 'jefe_operativo', 'operaciones'] },
+    // operativa, Operaciones y RRHH (2026-12-09) los consultan; la ruta corta
+    // la escritura a admin y Compras. El detalle del servicio muestra el
+    // cliente a todos por /api/services/[id], no por acá.
+    { prefix: '/api/clients', roles: ['admin', 'purchases', 'jefe_operativo', 'operaciones', 'rrhh'] },
     // Novedades mensuales (2026-12): lo que se factura fuera del abono. Lo
     // factura el director, asi que lo ve Direccion (y admin). Solo lectura:
     // la ruta no tiene nada mas que GET.
@@ -128,9 +128,9 @@ const ALLOWED_PREFIXES_BY_ROLE = {
     jefe_operativo: ['/', '/supervisores', '/informe-fichada', '/visitas-supervisor', '/presentismo-admin', '/rrhh', '/alta-personal', '/compras/maquinaria', '/operaciones/servicios', '/mapa-servicios', '/jefe-operativo', '/kpis', '/faltas', '/trabajos', '/vacaciones', '/vencimientos', '/clientes'],
     // '/trabajos' (2026-11-18): solo consulta, como el supervisor. Cargan y
     // coordinan Operaciones y la jefa operativa.
-    // '/operaciones/servicios' (2026-12-09): el listado de servicios, que es
-    // solo para mirar (lista, mapa y detalle), igual que lo ve Ventas.
-    rrhh: ['/', '/rrhh', '/visitas-supervisor', '/alta-personal', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/vencimientos', '/trabajos', '/operaciones/servicios'],
+    // '/clientes' (2026-12-09): los contactos de los clientes y sus servicios,
+    // solo para mirar (editan admin y Compras).
+    rrhh: ['/', '/rrhh', '/visitas-supervisor', '/alta-personal', '/faltas', '/uniformes', '/vacaciones', '/altas-banco', '/vencimientos', '/trabajos', '/clientes'],
     // '/jefe-operativo/pedidos' (2026-11-13): el listado de pedidos de insumos en
     // modo consulta, el mismo que usa la jefa operativa. Solo esa ruta, no el
     // panel '/jefe-operativo'.

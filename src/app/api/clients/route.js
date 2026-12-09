@@ -3,7 +3,7 @@ import { denyUnlessRole } from '@/lib/apiAuth';
 import { limpiarCliente, limpiarIds } from '@/lib/clientes';
 import { ROLES_EDITAN, asignarServicios } from '@/lib/clientes-server';
 
-// Clientes (2026-12-02). El middleware deja entrar a admin, purchases,
+// Clientes (2026-12-02). El middleware deja entrar a admin, purchases, rrhh,
 // jefe_operativo y operaciones; escribir es solo de ROLES_EDITAN.
 
 // Los clientes con sus servicios, y la lista de todos los servicios (con su

@@ -292,8 +292,8 @@ export default function MainLayout({ children }) {
                         { href: '/uniformes', label: 'Uniformes', icon: 'supply', active: pathname.startsWith('/uniformes') },
                         // Solo consulta: cargan y coordinan Operaciones y la jefa operativa.
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
-                        // Solo para mirar: lista, mapa y detalle (2026-12-09).
-                        { href: '/operaciones/servicios', label: 'Servicios', icon: 'servicios', active: pathname === '/operaciones/servicios' },
+                        // Solo para mirar: los contactos de cada cliente (2026-12-09).
+                        { href: '/clientes', label: 'Clientes', icon: 'clientes', active: pathname === '/clientes' },
                     ],
                 },
             ];
