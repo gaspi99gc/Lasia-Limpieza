@@ -166,10 +166,11 @@ export default function HRSection({ initialEmpleadoId = null }) {
         setLicenciasReadOnly(role === 'direccion');
         setLegalesReadOnly(!['admin', 'rrhh', 'direccion'].includes(role));
         setIsAdmin(role === 'admin');
-        // Operaciones accede a calendario, licencias y Personal (esta última en
-        // solo lectura). El effect que sincroniza sectionTab con la URL se
-        // encarga de forzar el tab válido.
-        if (role === 'operaciones') setSeccionesPermitidas(['calendario', 'licencias', 'personal']);
+        // Operaciones accede a calendario, licencias, Personal (en solo lectura)
+        // y desde el 2026-12-10 a Solicitud de Personal, también solo para
+        // mirar. El effect que sincroniza sectionTab con la URL se encarga de
+        // forzar el tab válido.
+        if (role === 'operaciones') setSeccionesPermitidas(['calendario', 'licencias', 'personal', 'solicitud-personal']);
         // Dirección no ve Documentación faltante: es la lista de pendientes
         // internos de RRHH (a quién le falta tal papel), no información para el
         // jefe. Se saca del sidebar y también acá, porque el sidebar solo

@@ -316,6 +316,8 @@ export default function MainLayout({ children }) {
                         // Solo lectura (2026-11-25): ven la nómina y el legajo, no editan.
                         { href: '/rrhh?tab=personal', label: 'Personal', icon: 'personal', active: pathname === '/rrhh' && tabParam === 'personal' },
                         { href: '/rrhh?tab=licencias', label: 'Licencias', icon: 'licencias', active: pathname === '/rrhh' && tabParam === 'licencias' },
+                        // Solo para mirar (2026-12-10): las carga la jefa operativa y las gestiona RRHH.
+                        { href: '/rrhh?tab=solicitud-personal', label: 'Solicitud de Personal', icon: 'solicitudPersonal', active: pathname === '/rrhh' && tabParam === 'solicitud-personal' },
                     ],
                 },
                 {

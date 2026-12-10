@@ -429,7 +429,7 @@ export default function StaffRequestsView() {
                 <div>
                     <h1>Solicitud de Personal</h1>
                     <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                        Pedidos de operarios para los servicios. {canEdit ? 'Creá una solicitud cuando un servicio necesite más personal.' : 'Gestioná el estado de cada solicitud.'}
+                        Pedidos de operarios para los servicios. {canEdit ? 'Creá una solicitud cuando un servicio necesite más personal.' : canManageEstado ? 'Gestioná el estado de cada solicitud.' : ''}
                     </p>
                 </div>
                 {(canEdit || canManageEstado) && (
