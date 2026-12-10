@@ -80,8 +80,10 @@ const DIRECCION_WRITABLE_PREFIXES = [
     '/api/uniformes/parametros',
 ];
 
-// El legajo, que Operaciones solo consulta (ver el corte en middleware()).
-const OPERACIONES_SOLO_LECTURA = ['/api/employees', '/api/employee-documents'];
+// Lo que Operaciones solo consulta (ver el corte en middleware()): el legajo y,
+// desde el 2026-12-10, la Solicitud de Personal (la carga la jefa operativa y la
+// gestiona RRHH; esas rutas no cortan por rol por su cuenta).
+const OPERACIONES_SOLO_LECTURA = ['/api/employees', '/api/employee-documents', '/api/staff-requests'];
 
 function isDireccionWritable(pathname) {
     return DIRECCION_WRITABLE_PREFIXES.some(
