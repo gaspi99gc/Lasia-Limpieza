@@ -3,6 +3,9 @@
 // '@/': la usan la API, la pantalla y `npm test`.
 import { JORNADA_PDF, horario, fechaDMA } from './solicitud-personal.js';
 import { bandejaDe } from './bandejas-solicitud.js';
+import { moverMes, periodoDe, rangoPeriodo } from './periodo-liquidacion.js';
+
+export { moverMes, periodoDe, rangoPeriodo };
 
 // ---------------------------------------------------------------------------
 // El día (YYYY-MM-DD) en Argentina de un timestamp. Argentina es UTC-3 todo el
@@ -58,15 +61,8 @@ export const ESTADO_LEGAJO = { activo: 'Ya tiene legajo', baja: 'Baja', falta: '
 
 // ---------------------------------------------------------------------------
 // El mes de Ingresos va del 26 al 25, como el resto de RRHH (licencias,
-// suspensiones; pedido del usuario, 2026-12-01). Se llama por el mes en que
-// termina: '2026-12' es del 26/11 al 25/12. Fechas 'YYYY-MM-DD'.
-export function periodoDe(dia) {
-    const mes = dia.slice(0, 7);
-    return Number(dia.slice(8, 10)) >= 26 ? moverMes(mes, 1) : mes;
-}
-export function rangoPeriodo(mes) {
-    return { desde: `${moverMes(mes, -1)}-26`, hasta: `${mes}-25` };
-}
+// suspensiones; pedido del usuario, 2026-12-01). periodoDe, rangoPeriodo y
+// moverMes viven en periodo-liquidacion.js y se re-exportan desde acá.
 
 // Una fila por persona que entra en el período (ver periodoDe), por el día que
 // entra al servicio. Las cubiertas de antes del 2026-11-30 no tienen ese día:
@@ -138,11 +134,6 @@ export function partirNombre(completo) {
 
 // ---------------------------------------------------------------------------
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-export function moverMes(mes, delta) {
-    const [a, m] = mes.split('-').map(Number);
-    const total = a * 12 + (m - 1) + delta;
-    return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
-}
 export function nombreMes(mes) {
     const [a, m] = mes.split('-').map(Number);
     return `${MESES[m - 1]} ${a}`;
