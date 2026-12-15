@@ -103,6 +103,12 @@ test('describirPedido: pendiente con 2ª opción', () => {
     assert.ok(d.detalles.includes('2ª opción: 2° de enero'));
 });
 
+test('describirPedido: aprobada la 1ª opción, la 2ª ya no aparece', () => {
+    const d = describirPedido(mov(1, { estado: 'aprobado', fecha_desde_opcion2: '2027-02-15' }), []);
+    assert.ok(!d.detalles.some(x => x.includes('2ª opción')));
+    assert.ok(!d.detalles.some(x => x.includes('febrero')));
+});
+
 test('describirPedido: aprobada en la 2ª opción o en otra fecha dice qué había pedido', () => {
     const en2 = describirPedido(mov(1, {
         fecha_desde: '2027-01-18', fecha_hasta: '2027-01-31', fecha_desde_opcion2: '2027-01-18', fecha_desde_original: '2027-01-04',
@@ -117,9 +123,10 @@ test('describirPedido: aprobada en la 2ª opción o en otra fecha dice qué hab�
 test('describirPedido: cobro con quincena, en singular y plural', () => {
     const d = describirPedido(mov(1, { tipo: 'pagado', cantidad: 7, fecha_desde: null, fecha_hasta: null, fecha_cobro: '2026-12-07' }), []);
     assert.equal(d.titulo, 'Cobra 7 días');
-    assert.ok(d.detalles.includes('1° de diciembre (07/12 al 20/12)'));
+    assert.ok(d.detalles.includes('se pagan en la quincena 1° de diciembre (07/12 al 20/12)'));
     const uno = describirPedido(mov(1, { tipo: 'pagado', cantidad: 1, fecha_desde: null, fecha_hasta: null, fecha_cobro: '2026-12-07' }), []);
     assert.equal(uno.titulo, 'Cobra 1 día');
+    assert.ok(uno.detalles.includes('se paga en la quincena 1° de diciembre (07/12 al 20/12)'));
 });
 
 test('describirPedido: cobro ya pagado', () => {
@@ -133,9 +140,9 @@ test('describirPedido: cobro al salir de vacaciones, según la salida cargada ju
     const salida = mov(1, { estado: 'pendiente', created_at: '2026-11-05T09:00:00Z' });
     const cobro = mov(1, { tipo: 'pagado', cantidad: 7, fecha_desde: null, fecha_hasta: null, estado: 'pendiente', created_at: '2026-11-05T09:00:00Z' });
     const d = describirPedido(cobro, [salida, cobro]);
-    assert.ok(d.detalles.includes('al salir de vacaciones: 1° de enero (04/01 al 17/01)'));
+    assert.ok(d.detalles.includes('se pagan al salir de vacaciones: 1° de enero (04/01 al 17/01)'));
     const sinSalida = describirPedido(cobro, [cobro]);
-    assert.ok(sinSalida.detalles.includes('al salir de vacaciones'));
+    assert.ok(sinSalida.detalles.includes('se pagan al salir de vacaciones'));
 });
 
 test('describirPedido: rechazado con el motivo', () => {
