@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import SearchableSelect from './SearchableSelect';
 import BotonesTiempo from './BotonesTiempo';
 import { describirLicencia } from '@/lib/licencias-tipos';
-import { fmtTiempo } from '@/lib/tardanzas';
+import { fmtTiempo, nombresDuplicados } from '@/lib/tardanzas';
 import { notify } from '@/lib/toast';
 
 // Registrar una tardanza: buscar a la persona y tocar un botón de tiempo. Da
@@ -41,14 +41,17 @@ export default function TardanzaModal({ fecha, yaCargados, onClose, onGuardada }
             .catch(() => {});
     }, [fecha]);
 
+    // Dos activos con el mismo nombre: se les suma el legajo para no elegir
+    // a ciegas (es justo el caso que la importación manda a cargar a mano).
+    const duplicados = useMemo(() => nombresDuplicados(activos), [activos]);
     const opciones = useMemo(() => activos
         .map(e => ({
             value: String(e.id),
-            label: `${e.nombre} — ${e.servicio || 'sin servicio'}`
+            label: `${e.nombre}${duplicados.has(e.nombre) && e.legajo ? ` (legajo ${e.legajo})` : ''} — ${e.servicio || 'sin servicio'}`
                 + (licencias.has(e.id) ? ' · de licencia' : '')
                 + (yaCargados?.has(e.id) ? ' · ya cargada' : ''),
         }))
-        .sort((a, b) => a.label.localeCompare(b.label, 'es')), [activos, licencias, yaCargados]);
+        .sort((a, b) => a.label.localeCompare(b.label, 'es')), [activos, duplicados, licencias, yaCargados]);
 
     const persona = activos.find(e => String(e.id) === personaId) || null;
     const deLicencia = persona ? licencias.get(persona.id) || null : null;

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     minutosDePlanilla, parseFechaPlanilla, leerFilasTardes, nombresRepetidos, clasificarContraBase,
+    asignarLegajos, enDiasDeLicencia,
 } from '../src/lib/tardanzas-planilla.js';
 
 test('minutosDePlanilla: el 0,25 de siempre y también 0:15', () => {
@@ -39,7 +40,10 @@ test('leerFilasTardes: desde el 26/11 hasta hoy, raros aparte, repetidas una vez
     assert.equal(r.anteriores, 1);
     assert.equal(r.futuras, 1);
     assert.equal(r.repetidas, 1);
-    assert.deepEqual(r.paraRevisar, [{ fecha: '2026-11-27', nombre: 'GÓMEZ ANA', valor: '22.5' }]);
+    assert.deepEqual(r.paraRevisar, [
+        { fecha: '2026-11-27', nombre: 'GÓMEZ ANA', valor: '22.5' },
+        { fecha: null, fechaTexto: '', nombre: 'SIN FECHA', valor: '0.25' },
+    ]);
 });
 
 test('nombresRepetidos: dos activos con el mismo nombre no se adivinan', () => {
@@ -63,4 +67,50 @@ test('clasificarContraBase: la de la app gana y las anuladas no vuelven', () => 
     ]);
     assert.deepEqual(r.nuevas.map(x => x.employee_id), [4]);
     assert.deepEqual([r.yaApp, r.yaImportadas, r.anuladas], [1, 1, 1]);
+});
+
+test('leerFilasTardes: con nombre pero fecha ilegible va para revisar; la fila sin nada más, no', () => {
+    const r = leerFilasTardes([
+        ['01/12/2026', 'PEREZ JUAN', '0.25'],
+        ['', 'GOMEZ ANA', '0.5'],
+        ['', 'SOLO NOMBRE', ''],
+        ['', '', ''],
+    ], { anio: 2026, hoy: '2026-12-15' });
+    assert.deepEqual(r.paraRevisar, [
+        { fecha: null, fechaTexto: '01/12/2026', nombre: 'PEREZ JUAN', valor: '0.25' },
+        { fecha: null, fechaTexto: '', nombre: 'GOMEZ ANA', valor: '0.5' },
+    ]);
+    assert.equal(r.registros.length, 0);
+});
+
+test('asignarLegajos: nombre repetido, sin legajo, de baja ese día y mismo día dos veces', () => {
+    const employees = [
+        { id: 1, apellido: 'PEREZ', nombre: 'JUAN', estado_empleado: 'Activo', fecha_baja: null },
+        { id: 2, apellido: 'GOMEZ', nombre: 'ANA', estado_empleado: 'Activo', fecha_baja: null },
+        { id: 3, apellido: 'GOMEZ', nombre: 'ANA', estado_empleado: 'Activo', fecha_baja: null },
+        { id: 4, apellido: 'LOPEZ', nombre: 'RAUL', estado_empleado: 'Baja', fecha_baja: '2026-11-30' },
+    ];
+    const r = asignarLegajos([
+        { fecha: '2026-12-01', nombre: 'PEREZ JUAN', minutos: 15 },
+        { fecha: '2026-12-01', nombre: 'JUAN PEREZ', minutos: 30 },
+        { fecha: '2026-12-02', nombre: 'GOMEZ ANA', minutos: 15 },
+        { fecha: '2026-12-02', nombre: 'NADIE EXISTE', minutos: 45 },
+        { fecha: '2026-12-01', nombre: 'LOPEZ RAUL', minutos: 30 },
+        { fecha: '2026-11-30', nombre: 'LOPEZ RAUL', minutos: 15 },
+    ], employees);
+    assert.deepEqual(r.asignados.map(x => [x.fecha, x.employee_id, x.minutos]), [['2026-12-01', 1, 15], ['2026-11-30', 4, 15]]);
+    assert.equal(r.repetidas, 1);
+    assert.deepEqual(r.nombreRepetido, [{ fecha: '2026-12-02', nombre: 'GOMEZ ANA', minutos: 15 }]);
+    assert.deepEqual(r.sinLegajo, [{ fecha: '2026-12-02', nombre: 'NADIE EXISTE', minutos: 45 }]);
+    assert.deepEqual(r.deBaja, [{ fecha: '2026-12-01', nombre: 'LOPEZ RAUL', minutos: 30, fecha_baja: '2026-11-30' }]);
+});
+
+test('enDiasDeLicencia: las filas que caen en una licencia, con el tipo', () => {
+    const lic = new Map([[1, [{ tipo: 'enfermedad', desde: '2026-12-01', hasta: '2026-12-03' }]]]);
+    const r = enDiasDeLicencia([
+        { fecha: '2026-12-02', employee_id: 1, nombre: 'PEREZ JUAN', minutos: 15 },
+        { fecha: '2026-12-04', employee_id: 1, nombre: 'PEREZ JUAN', minutos: 15 },
+        { fecha: '2026-12-02', employee_id: 2, nombre: 'GOMEZ ANA', minutos: 30 },
+    ], lic);
+    assert.deepEqual(r, [{ fecha: '2026-12-02', employee_id: 1, nombre: 'PEREZ JUAN', minutos: 15, licencia: 'enfermedad' }]);
 });
