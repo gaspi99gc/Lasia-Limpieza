@@ -128,6 +128,7 @@ export default function MainLayout({ children }) {
                         // Solo admin, para mirarlo (en produccion desde 2026-12-03).
                         { href: '/operativo', label: 'Operativo', icon: 'presentismo', active: pathname === '/operativo' },
                         { href: '/faltas', label: 'Faltas', icon: 'presentismo', active: pathname.startsWith('/faltas') },
+                        { href: '/tardanzas', label: 'Tardanzas', icon: 'presentismo', active: pathname.startsWith('/tardanzas') },
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
                         { href: '/novedades', label: 'Novedades mensuales', icon: 'recibo', active: pathname === '/novedades' },
                         { href: '/uniformes', label: 'Uniformes', icon: 'supply', active: pathname.startsWith('/uniformes') },
@@ -207,6 +208,7 @@ export default function MainLayout({ children }) {
                         { href: '/informe-fichada', label: 'Informe de Fichada', icon: 'informe', active: pathname === '/informe-fichada' },
                         { href: '/visitas-supervisor', label: 'Visitas por Supervisor', icon: 'informe', active: pathname === '/visitas-supervisor' },
                         { href: '/faltas', label: 'Faltas', icon: 'presentismo', active: pathname.startsWith('/faltas') },
+                        { href: '/tardanzas', label: 'Tardanzas', icon: 'presentismo', active: pathname.startsWith('/tardanzas') },
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
                     ],
                 },
@@ -289,6 +291,7 @@ export default function MainLayout({ children }) {
                     title: 'Operaciones',
                     items: [
                         { href: '/faltas', label: 'Faltas', icon: 'presentismo', active: pathname.startsWith('/faltas') },
+                        { href: '/tardanzas', label: 'Tardanzas', icon: 'presentismo', active: pathname.startsWith('/tardanzas') },
                         { href: '/uniformes', label: 'Uniformes', icon: 'supply', active: pathname.startsWith('/uniformes') },
                         // Solo consulta: cargan y coordinan Operaciones y la jefa operativa.
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
@@ -305,6 +308,7 @@ export default function MainLayout({ children }) {
                     title: 'Operaciones',
                     items: [
                         { href: '/faltas', label: 'Faltas', icon: 'presentismo', active: pathname.startsWith('/faltas') },
+                        { href: '/tardanzas', label: 'Tardanzas', icon: 'presentismo', active: pathname.startsWith('/tardanzas') },
                         { href: '/trabajos', label: 'Trabajos programados', icon: 'calendario', active: pathname === '/trabajos' },
                         // Arman las nóminas de la documentación que se manda a los clientes.
                         { href: '/vencimientos', label: 'Documentación mensual', icon: 'calendario', active: pathname.startsWith('/vencimientos') },
@@ -430,6 +434,7 @@ export default function MainLayout({ children }) {
                     title: 'Operaciones',
                     items: [
                         { href: '/faltas', label: 'Faltas', icon: 'presentismo', active: pathname.startsWith('/faltas') },
+                        { href: '/tardanzas', label: 'Tardanzas', icon: 'presentismo', active: pathname.startsWith('/tardanzas') },
                         // Solo consulta, igual que la jefa operativa (2026-11-13).
                         { href: '/jefe-operativo/pedidos', label: 'Pedidos de Insumos', icon: 'supply', active: pathname === '/jefe-operativo/pedidos' },
                     ],
@@ -584,6 +589,8 @@ export default function MainLayout({ children }) {
         if (pathname === '/operativo') return 'Operativo';
         if (pathname === '/faltas/reportes') return 'Reportes de faltas';
         if (pathname === '/faltas') return 'Faltas';
+        if (pathname === '/tardanzas/resumen') return 'Resumen de tardanzas';
+        if (pathname === '/tardanzas') return 'Tardanzas';
         if (pathname.startsWith('/vacaciones')) return 'Vacaciones';
         if (pathname.startsWith('/vencimientos')) return 'Documentación mensual';
         if (pathname === '/uniformes') {
