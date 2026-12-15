@@ -24,6 +24,7 @@ import { notify } from '@/lib/toast';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 import { matchesSearch } from '@/lib/search';
 import SaldoVacaciones from '@/components/SaldoVacaciones';
+import AsistenciaLegajo from '@/components/AsistenciaLegajo';
 import UniformesOperario from '@/components/UniformesOperario';
 
 const REPORT_CATEGORIES = [
@@ -1444,6 +1445,10 @@ export default function HRSection({ initialEmpleadoId = null }) {
                     "¿cuántos días me quedan?". Solo lectura; se carga desde la
                     pantalla de vacaciones. */}
                 <SaldoVacaciones empleadoId={emp.id} />
+
+                {/* Faltas y tardanzas del período 26-25, para el presentismo.
+                    Solo lectura; no aparece si el rol no ve faltas. */}
+                <AsistenciaLegajo empleadoId={emp.id} />
 
                 {/* Lo que tiene a su nombre y desde cuándo. Solo la ve quien
                     tiene acceso a uniformes; se carga desde /uniformes. */}
