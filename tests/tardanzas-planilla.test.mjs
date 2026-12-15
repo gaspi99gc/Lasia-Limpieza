@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     minutosDePlanilla, parseFechaPlanilla, leerFilasTardes, nombresRepetidos, clasificarContraBase,
-    asignarLegajos, enDiasDeLicencia,
+    asignarLegajos, enDiasDeLicencia, conFechaReal,
 } from '../src/lib/tardanzas-planilla.js';
 
 test('minutosDePlanilla: el 0,25 de siempre y también 0:15', () => {
@@ -113,4 +113,26 @@ test('enDiasDeLicencia: las filas que caen en una licencia, con el tipo', () => 
         { fecha: '2026-12-02', employee_id: 2, nombre: 'GOMEZ ANA', minutos: 30 },
     ], lic);
     assert.deepEqual(r, [{ fecha: '2026-12-02', employee_id: 1, nombre: 'PEREZ JUAN', minutos: 15, licencia: 'enfermedad' }]);
+});
+
+test("conFechaReal: la celda \"3-Dec\" usa el año de la fecha real, no el del archivo", () => {
+    // Así viene el PRESENTISMO: formato d-mmm, el texto no tiene año.
+    // 45994 = 3/12/2025 y 46359 = 3/12/2026 (serie de Excel).
+    const formateadas = [
+        ["3-Dec", "PÉREZ JUAN", "0.25"],
+        ["3-Dec", "GÓMEZ ANA", "0.5"],
+        ["3-Dec", "RUIZ LUIS", "0.25"],
+    ];
+    const crudas = [
+        [45994, "PÉREZ JUAN", 0.25],
+        [46359, "GÓMEZ ANA", 0.5],
+        ["3-Dec", "RUIZ LUIS", 0.25], // escrita como texto: queda el año del archivo
+    ];
+    const r = leerFilasTardes(conFechaReal(formateadas, crudas), { anio: 2026, hoy: "2026-12-15" });
+    assert.equal(r.anteriores, 1); // la del año pasado no entra
+    assert.deepEqual(r.registros, [
+        { fecha: "2026-12-03", nombre: "GÓMEZ ANA", minutos: 30 },
+        { fecha: "2026-12-03", nombre: "RUIZ LUIS", minutos: 15 },
+    ]);
+    assert.deepEqual(formateadas[0], ["3-Dec", "PÉREZ JUAN", "0.25"]); // no toca lo que recibe
 });

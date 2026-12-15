@@ -47,6 +47,20 @@ export function parseFechaPlanilla(valor, anio) {
     return mes ? `${anio}-${String(mes).padStart(2, '0')}-${String(Number(m[1])).padStart(2, '0')}` : null;
 }
 
+// El PRESENTISMO muestra la fecha como "3-Dec" (formato d-mmm), sin año, y
+// la hoja arranca en 2025: con el año del archivo, el 3/12/2025 pasaba por
+// 3/12/2026. Por eso, si la celda guarda una fecha de verdad (un número de
+// serie), se usa ese número, que sí trae el año. El resto de la fila sigue
+// saliendo del texto (el tiempo se lee como se ve: 0,25).
+// formateadas y crudas: la misma hoja leída con raw: false y con raw: true.
+export function conFechaReal(formateadas, crudas) {
+    return (formateadas || []).map((fila, i) => {
+        const serie = crudas?.[i]?.[0];
+        if (typeof serie !== 'number' || !Number.isFinite(serie)) return fila;
+        return [String(Math.floor(serie)), ...fila.slice(1)];
+    });
+}
+
 // filas: [fecha, nombre, tiempo] sin la fila de encabezados. Solo entra lo
 // que va del 26/11/2026 a hoy. Los tiempos raros (7,5; 22,5…) no se importan:
 // quedan para revisar. Misma persona y día dos veces: se toma la primera.
