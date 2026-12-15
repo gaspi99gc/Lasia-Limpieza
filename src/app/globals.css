@@ -7494,3 +7494,69 @@ button.quincenas-resumen__q:focus-visible {
     gap: 0.8rem 1rem;
   }
 }
+
+/* Vacaciones > Relevamiento: una fila por persona con su situación y sus
+   pedidos. En el celular la situación baja a ocupar todo el ancho. */
+.relev-lista { padding: 0; overflow: hidden; }
+.relev-encabezado,
+.relev-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 5.5rem;
+  grid-template-areas: "persona situacion quedan";
+  gap: 0.4rem 1.25rem;
+  padding: 0.75rem 1.1rem;
+}
+.relev-encabezado {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+  padding-block: 0.55rem;
+}
+.relev-fila {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid var(--border-color);
+  align-items: start;
+}
+.relev-fila:last-child { border-bottom: none; }
+.relev-fila:hover { background: var(--color-muted-surface); }
+.relev-fila:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.relev-persona { grid-area: persona; min-width: 0; }
+.relev-situacion { grid-area: situacion; min-width: 0; }
+.relev-quedan {
+  grid-area: quedan;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+.relev-quedan-label { display: none; font-size: 0.7rem; color: var(--text-muted); }
+.relev-pedidos {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.relev-pedidos li.con-estado {
+  display: grid;
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.relev-estado-pedido { font-size: 0.74rem; font-weight: 700; padding-top: 0.08rem; }
+
+@media (max-width: 640px) {
+  .relev-encabezado { display: none; }
+  .relev-fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "persona quedan"
+      "situacion situacion";
+    padding: 0.8rem 0.95rem;
+  }
+  .relev-quedan-label { display: block; }
+  .relev-pedidos li.con-estado { grid-template-columns: 4.9rem minmax(0, 1fr); }
+}
