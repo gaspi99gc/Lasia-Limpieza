@@ -96,7 +96,7 @@ export default function TardanzasPage() {
             title={titulo}
             aria-label={titulo}
             disabled={deshabilitada}
-            style={{ padding: '0.45rem 0.8rem', fontSize: '1rem', lineHeight: 1 }}
+            style={{ padding: '0.45rem 0.8rem', fontSize: '1rem', lineHeight: 1, opacity: deshabilitada ? 0.35 : 1, cursor: deshabilitada ? 'default' : 'pointer' }}
         >
             {dias < 0 ? '←' : '→'}
         </button>
