@@ -35,12 +35,16 @@ export function describirPedido(m, movimientosDeLaPersona) {
     if (m.tipo === 'pagado') {
         const n = Number(m.cantidad) || 0;
         titulo = `Cobra ${n} ${n === 1 ? 'día' : 'días'}`;
+        // "se pagan en la quincena": la quincena sola se leía como una fecha
+        // de vacaciones pendiente (2026-12-15, un cobro en la misma quincena
+        // que la 2ª opción ya descartada).
+        const sePagan = n === 1 ? 'se paga' : 'se pagan';
         if (m.fecha_cobro) {
-            detalles.push(nombreCobro(m.fecha_cobro));
+            detalles.push(`${sePagan} en la quincena ${nombreCobro(m.fecha_cobro)}`);
         } else {
             const salida = salidaDelCobro(m, (movimientosDeLaPersona || []).filter(vigente));
             const segun = cobroSegunSalida(salida);
-            detalles.push(segun ? `al salir de vacaciones: ${segun}` : 'al salir de vacaciones');
+            detalles.push(`${sePagan} al salir de vacaciones${segun ? `: ${segun}` : ''}`);
         }
         if (m.pago_at) detalles.push('ya pagado');
     } else if (m.tipo === 'tomado' && m.fecha_desde) {
