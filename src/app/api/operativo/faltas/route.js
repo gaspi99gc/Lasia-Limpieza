@@ -79,6 +79,9 @@ export async function GET(request) {
             `)
             .gte('fecha', desde)
             .lte('fecha', hasta);
+        // Una sola persona: la tarjeta de asistencia del legajo.
+        const employeeId = Number(searchParams.get('employee_id')) || null;
+        if (employeeId) query = query.eq('employee_id', employeeId);
         query = soloAnuladas
             ? query.not('anulada_at', 'is', null).order('anulada_at', { ascending: false })
             : query.is('anulada_at', null).order('created_at', { ascending: false });
