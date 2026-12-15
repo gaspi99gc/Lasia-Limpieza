@@ -2,10 +2,11 @@ import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
 import { getSessionFromRequest } from '@/lib/authCookie';
-import { buildEmployeeMatcher, normText, nombreParaMatch } from '@/lib/operativo-import';
+import { normText } from '@/lib/operativo-import';
+import { licenciasPorEmpleado } from '@/lib/faltas-licencias';
 import { quienEs } from '@/lib/quien-es';
 import { INICIO_TARDANZAS, MAX_BYTES_PLANILLA, MENSAJE_ARCHIVO_GRANDE, ROLES_ESCRITURA_TARDANZAS } from '@/lib/tardanzas';
-import { clasificarContraBase, leerFilasTardes, nombresRepetidos } from '@/lib/tardanzas-planilla';
+import { asignarLegajos, clasificarContraBase, enDiasDeLicencia, leerFilasTardes } from '@/lib/tardanzas-planilla';
 
 // Importa la hoja TARDES del PRESENTISMO desde el Resumen de tardanzas
 // (2026-12-14). Solo trae desde el 26/11/2026: lo de antes no se usa para la
@@ -77,29 +78,13 @@ export async function POST(request) {
         }
 
         const employees = await fetchAll(() =>
-            supabase.from('employees').select('id, nombre, apellido, estado_empleado').order('id')
+            supabase.from('employees').select('id, nombre, apellido, estado_empleado, fecha_baja').order('id')
         );
-        const match = buildEmployeeMatcher(employees);
-        const repetidosEnLegajo = nombresRepetidos(employees);
-
-        // Cada nombre de la planilla a una persona del legajo. Si dos activos se
-        // llaman igual, el matcher se quedaría con el primero: esa fila no se
-        // importa, se carga a mano.
-        const sinLegajo = new Set();
-        const nombreRepetido = new Set();
-        const conLegajo = [];
-        const vistas = new Set();
-        let repetidas = leido.repetidas;
-        for (const r of leido.registros) {
-            if (repetidosEnLegajo.has(normText(nombreParaMatch(r.nombre)))) { nombreRepetido.add(r.nombre); continue; }
-            const e = match(r.nombre);
-            if (!e) { sinLegajo.add(r.nombre); continue; }
-            // Dos formas de escribir el mismo nombre el mismo día: una sola.
-            const clave = `${r.fecha}|${e.id}`;
-            if (vistas.has(clave)) { repetidas++; continue; }
-            vistas.add(clave);
-            conLegajo.push({ ...r, employee_id: e.id });
-        }
+        // Cada fila a una persona del legajo (sin adivinar entre dos que se
+        // llaman igual, y no a quien ya estaba de baja ese día).
+        const asignacion = asignarLegajos(leido.registros, employees);
+        const conLegajo = asignacion.asignados;
+        const repetidas = leido.repetidas + asignacion.repetidas;
 
         // Lo que ya hay desde el 26/11, vigente o anulado: la de la app gana y
         // lo anulado en la app no vuelve.
@@ -110,6 +95,10 @@ export async function POST(request) {
                 .order('id')
         );
         const { nuevas, yaApp, yaImportadas, anuladas } = clasificarContraBase(conLegajo, existentes);
+        // Las que caen en un día con licencia se importan igual (el total tiene
+        // que dar como en la planilla), pero el previo las muestra.
+        const conLicencia = enDiasDeLicencia(nuevas, await licenciasPorEmpleado(INICIO_TARDANZAS, hoy));
+        const fila = (x) => ({ fecha: x.fecha, nombre: x.nombre, minutos: x.minutos });
 
         const resumen = {
             archivo: file.name,
@@ -119,14 +108,16 @@ export async function POST(request) {
             futuras: leido.futuras,
             repetidas,
             paraRevisar: leido.paraRevisar,
-            sinLegajo: [...sinLegajo].sort(),
-            nombreRepetido: [...nombreRepetido].sort(),
+            sinLegajo: asignacion.sinLegajo.map(fila),
+            nombreRepetido: asignacion.nombreRepetido.map(fila),
+            deBaja: asignacion.deBaja.map(x => ({ ...fila(x), fecha_baja: x.fecha_baja })),
+            conLicencia: conLicencia.map(x => ({ ...fila(x), licencia: x.licencia })),
             yaApp,
             yaImportadas,
             anuladas,
             aCargar: nuevas.length,
             minutos: nuevas.reduce((s, r) => s + r.minutos, 0),
-            muestra: nuevas.slice(0, 8).map(r => ({ fecha: r.fecha, nombre: r.nombre, minutos: r.minutos })),
+            muestra: nuevas.slice(0, 8).map(fila),
         };
 
         if (!confirmar) return Response.json({ ...resumen, importado: false });

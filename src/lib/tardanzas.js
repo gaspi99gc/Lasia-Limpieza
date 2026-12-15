@@ -120,3 +120,11 @@ export function armarLibroTardanzas(XLSX, resumen) {
     XLSX.utils.book_append_sheet(wb, hojaConHoras(XLSX, filasDetalle, 3, [12, 34, 10, 9, 10, 40]), 'Detalle');
     return wb;
 }
+
+// Nombres que comparten dos o más personas de la lista: en el buscador se les
+// suma el legajo para poder elegir a la correcta.
+export function nombresDuplicados(personas) {
+    const cuenta = new Map();
+    for (const p of personas || []) cuenta.set(p.nombre, (cuenta.get(p.nombre) || 0) + 1);
+    return new Set([...cuenta].filter(([, n]) => n >= 2).map(([n]) => n));
+}

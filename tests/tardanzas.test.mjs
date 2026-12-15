@@ -4,7 +4,7 @@ import XLSX from 'xlsx';
 import { periodoDe, rangoPeriodo, etiquetaPeriodo, moverMes } from '../src/lib/periodo-liquidacion.js';
 import {
     INICIO_TARDANZAS, PRIMER_PERIODO, BLOQUES_RAPIDOS, BLOQUES_OTRO, fmtTiempo, minutosValidos,
-    validarTardanza, resumenPorPersona, resumenAsistencia, armarLibroTardanzas,
+    validarTardanza, resumenPorPersona, resumenAsistencia, armarLibroTardanzas, nombresDuplicados,
 } from '../src/lib/tardanzas.js';
 
 const t = (id, employee_id, nombre, fecha, minutos, extra = {}) => ({
@@ -85,4 +85,9 @@ test('armarLibroTardanzas: dos hojas y el tiempo como hora de Excel', () => {
     assert.deepEqual(det[0], ['Fecha', 'Persona', 'Legajo', 'Tiempo', 'Origen', 'Nota']);
     assert.deepEqual(det[1], ['30/11/2026', 'PÉREZ JUAN', '10', '0:30', 'Planilla', 'colectivo']);
     assert.deepEqual(det[2], ['02/12/2026', 'PÉREZ JUAN', '10', '0:15', 'App', '']);
+});
+
+test('nombresDuplicados: los nombres que comparten dos o más personas', () => {
+    const r = nombresDuplicados([{ nombre: 'GOMEZ ANA' }, { nombre: 'PEREZ JUAN' }, { nombre: 'GOMEZ ANA' }]);
+    assert.deepEqual([...r], ['GOMEZ ANA']);
 });

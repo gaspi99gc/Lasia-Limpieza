@@ -2,7 +2,7 @@
 // fecha, nombre, tiempo. El tiempo viene en horas decimales (0,25 = 15 min) o,
 // si la planilla pasa a anotarlo como hora, "0:15". Lógica pura, sin imports
 // con '@/': la usan la API de importación y `npm test`.
-import { normText, nombreParaMatch } from './operativo-import.js';
+import { buildEmployeeMatcher, normText, nombreParaMatch } from './operativo-import.js';
 import { INICIO_TARDANZAS, minutosValidos } from './tardanzas.js';
 
 // Horas decimales (0.25, '0,5') o reloj ('0:15', '1:30', '0:15:00') →
@@ -60,7 +60,15 @@ export function leerFilasTardes(filas, { anio, hoy }) {
     for (const fila of filas || []) {
         const fecha = parseFechaPlanilla(fila?.[0], anio);
         const nombre = String(fila?.[1] ?? '').trim();
-        if (!fecha || !nombre) continue;
+        if (!nombre) continue;
+        if (!fecha) {
+            // Con nombre y algo anotado pero la fecha no se entiende: que se
+            // vea, en vez de perderse sin aviso.
+            const fechaTexto = String(fila?.[0] ?? '').trim();
+            const valor = String(fila?.[2] ?? '').trim();
+            if (fechaTexto || valor) paraRevisar.push({ fecha: null, fechaTexto, nombre, valor });
+            continue;
+        }
         if (fecha < INICIO_TARDANZAS) { anteriores++; continue; }
         if (fecha > hoy) { futuras++; continue; }
         const minutos = minutosDePlanilla(fila?.[2]);
@@ -87,6 +95,45 @@ export function nombresRepetidos(employees) {
         for (const c of claves) if (c) cuenta.set(c, (cuenta.get(c) || 0) + 1);
     }
     return new Set([...cuenta].filter(([, n]) => n >= 2).map(([c]) => c));
+}
+
+// Cada fila a una persona del legajo. Si dos activos se llaman igual, el
+// matcher se quedaría con el primero: esa fila no se importa, se carga a mano.
+// Si la persona ya estaba dada de baja ese día, tampoco (mismo criterio que la
+// carga a mano). Dos formas de escribir el mismo nombre el mismo día: una sola.
+export function asignarLegajos(registros, employees) {
+    const match = buildEmployeeMatcher(employees || []);
+    const repetidos = nombresRepetidos(employees);
+    const asignados = [];
+    const sinLegajo = [];
+    const nombreRepetido = [];
+    const deBaja = [];
+    const vistas = new Set();
+    let repetidas = 0;
+    for (const r of registros || []) {
+        if (repetidos.has(normText(nombreParaMatch(r.nombre)))) { nombreRepetido.push(r); continue; }
+        const e = match(r.nombre);
+        if (!e) { sinLegajo.push(r); continue; }
+        const baja = e.fecha_baja ? String(e.fecha_baja).slice(0, 10) : null;
+        if (baja && baja < r.fecha) { deBaja.push({ ...r, fecha_baja: baja }); continue; }
+        const clave = `${r.fecha}|${e.id}`;
+        if (vistas.has(clave)) { repetidas++; continue; }
+        vistas.add(clave);
+        asignados.push({ ...r, employee_id: e.id });
+    }
+    return { asignados, sinLegajo, nombreRepetido, deBaja, repetidas };
+}
+
+// Las filas que caen en un día con licencia. Se importan igual (el total
+// tiene que dar como en la planilla), pero el previo las muestra.
+// licencias: Map(employee_id -> [{ tipo, desde, hasta }]).
+export function enDiasDeLicencia(registros, licencias) {
+    const out = [];
+    for (const r of registros || []) {
+        const l = (licencias?.get(Number(r.employee_id)) || []).find(x => x.desde <= r.fecha && x.hasta >= r.fecha);
+        if (l) out.push({ ...r, licencia: l.tipo });
+    }
+    return out;
 }
 
 // Contra lo que ya hay en la base (vigentes y anuladas) para esa persona y

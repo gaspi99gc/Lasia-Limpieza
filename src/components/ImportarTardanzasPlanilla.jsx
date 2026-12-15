@@ -11,6 +11,11 @@ import { fmtTiempo, MAX_BYTES_PLANILLA, MENSAJE_ARCHIVO_GRANDE } from '@/lib/tar
 const fmtDM = (ymd) => (ymd ? `${Number(ymd.slice(8, 10))}/${Number(ymd.slice(5, 7))}` : '');
 const numero = (n, color) => ({ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1, color, fontVariantNumeric: 'tabular-nums' });
 const chico = { fontSize: '0.8rem', color: 'var(--text-muted)' };
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+// Una fila de la planilla tal como hay que cargarla a mano: día, nombre y tiempo.
+const Fila = ({ r, extra }) => (
+    <li>{fmtDM(r.fecha)} · {r.nombre} · <strong>{fmtTiempo(r.minutos)}</strong>{extra ? ` · ${extra}` : ''}</li>
+);
 
 function Lista({ titulo, children, color }) {
     return (
@@ -154,19 +159,33 @@ export default function ImportarTardanzasPlanilla({ onImportado, onCerrar }) {
                         </ul>
                     )}
 
+                    {p.conLicencia?.length > 0 && (
+                        <Lista titulo={`${plural(p.conLicencia.length, 'cae', 'caen')} en un día con licencia (se ${p.conLicencia.length === 1 ? 'importa' : 'importan'} igual)`}>
+                            {p.conLicencia.map((r, i) => <Fila key={i} r={r} extra={`licencia por ${r.licencia}`} />)}
+                        </Lista>
+                    )}
                     {p.sinLegajo.length > 0 && (
-                        <Lista titulo={`Sin legajo: ${p.sinLegajo.length} ${p.sinLegajo.length === 1 ? 'nombre que no coincide' : 'nombres que no coinciden'} con nadie (no se importan)`} color="#B45309">
-                            {p.sinLegajo.map(n => <li key={n}>{n}</li>)}
+                        <Lista titulo={`Sin legajo: ${plural(p.sinLegajo.length, 'fila', 'filas')} con un nombre que no coincide con nadie (no se ${p.sinLegajo.length === 1 ? 'importa' : 'importan'})`} color="#B45309">
+                            {p.sinLegajo.map((r, i) => <Fila key={i} r={r} />)}
                         </Lista>
                     )}
                     {p.nombreRepetido.length > 0 && (
-                        <Lista titulo={`Nombre repetido en el legajo: cargalas a mano (${p.nombreRepetido.length})`} color="#B45309">
-                            {p.nombreRepetido.map(n => <li key={n}>{n}</li>)}
+                        <Lista titulo={`Nombre repetido en el legajo: ${plural(p.nombreRepetido.length, 'fila', 'filas')} para cargar a mano`} color="#B45309">
+                            {p.nombreRepetido.map((r, i) => <Fila key={i} r={r} />)}
+                        </Lista>
+                    )}
+                    {p.deBaja?.length > 0 && (
+                        <Lista titulo={`Dados de baja: ${plural(p.deBaja.length, 'fila', 'filas')} de un día en que esa persona ya no estaba (no se ${p.deBaja.length === 1 ? 'importa' : 'importan'})`} color="#B45309">
+                            {p.deBaja.map((r, i) => <Fila key={i} r={r} extra={`baja el ${fmtDM(r.fecha_baja)}`} />)}
                         </Lista>
                     )}
                     {p.paraRevisar.length > 0 && (
-                        <Lista titulo={`Para revisar: ${p.paraRevisar.length} con un tiempo que no es de a 15 minutos hasta 4 horas`} color="#B45309">
-                            {p.paraRevisar.map((r, i) => <li key={i}>{fmtDM(r.fecha)} · {r.nombre} · anotado “{r.valor || 'vacío'}”</li>)}
+                        <Lista titulo={`Para revisar: ${plural(p.paraRevisar.length, 'fila', 'filas')} con la fecha o el tiempo mal anotados (no se ${p.paraRevisar.length === 1 ? 'importa' : 'importan'})`} color="#B45309">
+                            {p.paraRevisar.map((r, i) => (
+                                <li key={i}>
+                                    {r.fecha ? fmtDM(r.fecha) : `fecha “${r.fechaTexto || 'vacía'}”`} · {r.nombre} · anotado “{r.valor || 'vacío'}”
+                                </li>
+                            ))}
                         </Lista>
                     )}
 

@@ -49,13 +49,14 @@ export async function GET(request) {
         if (searchParams.get('activos') === '1') {
             const { data, error } = await supabase
                 .from('employees')
-                .select('id, nombre, apellido, servicio_id, services:servicio_id (name)')
+                .select('id, nombre, apellido, legajo, servicio_id, services:servicio_id (name)')
                 .is('fecha_baja', null)
                 .order('apellido', { ascending: true });
             if (error) throw new Error(error.message);
             return Response.json((data || []).map(e => ({
                 id: e.id,
                 nombre: `${e.apellido || ''} ${e.nombre || ''}`.trim(),
+                legajo: e.legajo ?? null,
                 servicio: e.services?.name || null,
             })));
         }
