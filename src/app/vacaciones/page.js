@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import MainLayout from '@/components/MainLayout';
 import VacacionesCarga from '@/components/VacacionesCarga';
 import VacacionesAprobar from '@/components/VacacionesAprobar';
 import VacacionesAprobadas from '@/components/VacacionesAprobadas';
+import VacacionesRelevamiento from '@/components/VacacionesRelevamiento';
 import { periodoVigente } from '@/lib/quincenas-vacaciones';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 import { hojaCobran } from '@/lib/vacaciones-excel';
@@ -76,7 +77,7 @@ const ROLES_APROBACION = ['admin', 'jefe_operativo'];
 // ver la cobertura.
 const ROLES_APROBADAS = ['admin', 'rrhh', 'jefe_operativo'];
 
-const TABS = ['saldos', 'cargar', 'aprobar', 'aprobadas'];
+const TABS = ['saldos', 'cargar', 'aprobar', 'aprobadas', 'relevamiento'];
 
 export default function VacacionesPage() {
     const [data, setData] = useState(null);
@@ -131,6 +132,30 @@ export default function VacacionesPage() {
         }
     }, []);
     useEffect(() => { if (puedeAprobar) cargarPendientes(); }, [puedeAprobar, cargarPendientes]);
+
+    // En el celular las pestañas se deslizan: la elegida tiene que quedar a la
+    // vista, también cuando se entra desde el menú. Se vuelve a acomodar cada
+    // vez que una pestaña cambia de ancho ("Para aprobar" suma su número, llega
+    // la fuente). Solo de costado y dentro de la barra: scrollIntoView movía
+    // también la página, y la jefa aprueba con la lista bajada.
+    const barraTabs = useRef(null);
+    useEffect(() => {
+        const barra = barraTabs.current;
+        if (!barra) return undefined;
+        const mostrar = () => {
+            const b = barra.querySelector('[aria-selected="true"]');
+            if (!b) return;
+            const r = b.getBoundingClientRect();
+            const c = barra.getBoundingClientRect();
+            if (r.left < c.left) barra.scrollLeft += r.left - c.left;
+            else if (r.right > c.right) barra.scrollLeft += r.right - c.right;
+        };
+        mostrar();
+        const ro = new ResizeObserver(mostrar);
+        ro.observe(barra);
+        for (const b of barra.children) ro.observe(b);
+        return () => ro.disconnect();
+    }, [tab, role]);
 
     // Lo cargado en esta sesión, sin volver a pedirle los saldos al servidor.
     //
@@ -312,6 +337,8 @@ export default function VacacionesPage() {
                         <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                             {tab === 'cargar'
                                 ? <>Cargá los días que cada uno se tomó o cobró del período <strong>{data?.anio || anio}</strong>.</>
+                                : tab === 'relevamiento'
+                                ? <>Buscá a cualquiera para ver en qué están sus vacaciones del período <strong>{data?.anio || anio}</strong>.</>
                                 : <>Cuántos días le corresponden a cada uno, contando la antigüedad al{' '}
                                     <strong>31 de diciembre de {data?.anio || anio}</strong>.</>}
                         </p>
@@ -322,23 +349,28 @@ export default function VacacionesPage() {
                     vuelve a pedir el cálculo de los 338 empleados, y lo cargado
                     en esta sesión se ve reflejado de los dos lados. */}
                 {(puedeCargar || puedeAprobar || puedeVerAprobadas) && (
-                    <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1.1rem', borderBottom: '1px solid var(--border-color)' }}>
+                    // Con cinco pestañas no entran en el celular: se deslizan de
+                    // costado en vez de cortarse o empujar la página.
+                    <div ref={barraTabs} role="tablist" style={{ display: 'flex', gap: '0.4rem', marginBottom: '1.1rem', boxShadow: 'inset 0 -1px 0 var(--border-color)', overflowX: 'auto', scrollbarWidth: 'none' }}>
                         {[
                             { id: 'saldos', label: 'Días y saldos' },
                             puedeCargar && { id: 'cargar', label: 'Cargar vacaciones' },
                             puedeAprobar && { id: 'aprobar', label: `Para aprobar${pendientes.length ? ` (${pendientes.length})` : ''}` },
                             puedeVerAprobadas && { id: 'aprobadas', label: 'Aprobadas' },
+                            // Todos en una lista, para buscar por nombre (2026-12-15).
+                            puedeVerAprobadas && { id: 'relevamiento', label: 'Relevamiento' },
                         ].filter(Boolean).map(t => (
                             <button
                                 key={t.id}
+                                role="tab"
+                                aria-selected={tab === t.id}
                                 onClick={() => irATab(t.id)}
                                 style={{
                                     font: 'inherit', cursor: 'pointer', background: 'none', border: 'none',
-                                    padding: '0.5rem 0.9rem', fontSize: '0.9rem',
+                                    padding: '0.5rem 0.9rem', fontSize: '0.9rem', whiteSpace: 'nowrap', flexShrink: 0,
                                     fontWeight: tab === t.id ? 700 : 500,
                                     color: tab === t.id ? 'var(--text-main)' : 'var(--text-muted)',
                                     borderBottom: `2px solid ${tab === t.id ? 'var(--color-primary)' : 'transparent'}`,
-                                    marginBottom: '-1px',
                                 }}
                             >
                                 {t.label}
@@ -381,6 +413,10 @@ export default function VacacionesPage() {
 
                 {!loading && !error && data && tab === 'aprobadas' && puedeVerAprobadas && (
                     <VacacionesAprobadas periodo={data.anio} puedeMarcarPago={puedeAprobar} esAdmin={role === 'admin'} />
+                )}
+
+                {!loading && !error && data && tab === 'relevamiento' && puedeVerAprobadas && (
+                    <VacacionesRelevamiento filas={filasEfectivas} periodo={data.anio} sinFecha={data.sinFecha?.length || 0} />
                 )}
 
                 {!loading && !error && data && tab === 'aprobar' && puedeAprobar && (

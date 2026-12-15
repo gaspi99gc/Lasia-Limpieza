@@ -108,10 +108,11 @@ export default function MainLayout({ children }) {
                     // pestañas de /rrhh y esta es una pantalla aparte.
                     title: 'Vacaciones', icon: 'calendario',
                     items: [
-                        { href: '/vacaciones', label: 'Días y saldos', icon: 'calendario', active: pathname === '/vacaciones' && !['cargar', 'aprobar', 'aprobadas'].includes(tabParam) },
+                        { href: '/vacaciones', label: 'Días y saldos', icon: 'calendario', active: pathname === '/vacaciones' && !['cargar', 'aprobar', 'aprobadas', 'relevamiento'].includes(tabParam) },
                         { href: '/vacaciones?tab=cargar', label: 'Cargar vacaciones', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'cargar' },
                         { href: '/vacaciones?tab=aprobar', label: 'Para aprobar', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'aprobar' },
                         { href: '/vacaciones?tab=aprobadas', label: 'Aprobadas', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'aprobadas' },
+                        { href: '/vacaciones?tab=relevamiento', label: 'Relevamiento', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'relevamiento' },
                     ],
                 },
                 {
@@ -239,9 +240,10 @@ export default function MainLayout({ children }) {
                     // La carga es de RRHH; la jefa operativa la aprueba.
                     title: 'Vacaciones', icon: 'calendario',
                     items: [
-                        { href: '/vacaciones', label: 'Días y saldos', icon: 'calendario', active: pathname.startsWith('/vacaciones') && !['aprobar', 'aprobadas'].includes(tabParam) },
+                        { href: '/vacaciones', label: 'Días y saldos', icon: 'calendario', active: pathname.startsWith('/vacaciones') && !['aprobar', 'aprobadas', 'relevamiento'].includes(tabParam) },
                         { href: '/vacaciones?tab=aprobar', label: 'Para aprobar', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'aprobar' },
                         { href: '/vacaciones?tab=aprobadas', label: 'Aprobadas', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'aprobadas' },
+                        { href: '/vacaciones?tab=relevamiento', label: 'Relevamiento', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'relevamiento' },
                     ],
                 },
                 {
@@ -282,9 +284,10 @@ export default function MainLayout({ children }) {
                     // pestañas de /rrhh y esta es una pantalla aparte.
                     title: 'Vacaciones',
                     items: [
-                        { href: '/vacaciones', label: 'Días y saldos', icon: 'calendario', active: pathname === '/vacaciones' && !['cargar', 'aprobadas'].includes(tabParam) },
+                        { href: '/vacaciones', label: 'Días y saldos', icon: 'calendario', active: pathname === '/vacaciones' && !['cargar', 'aprobadas', 'relevamiento'].includes(tabParam) },
                         { href: '/vacaciones?tab=cargar', label: 'Cargar vacaciones', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'cargar' },
                         { href: '/vacaciones?tab=aprobadas', label: 'Aprobadas', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'aprobadas' },
+                        { href: '/vacaciones?tab=relevamiento', label: 'Relevamiento', icon: 'calendario', active: pathname === '/vacaciones' && tabParam === 'relevamiento' },
                     ],
                 },
                 {
