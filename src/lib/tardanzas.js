@@ -13,6 +13,13 @@ export const BLOQUES_OTRO = Array.from({ length: (MAX_MINUTOS - 60) / 15 }, (_, 
 export const ROLES_ESCRITURA_TARDANZAS = ['operaciones', 'admin'];
 export const ROLES_LECTURA_TARDANZAS = ['operaciones', 'admin', 'jefe_operativo', 'rrhh', 'direccion'];
 
+// La hoja TARDES sola pesa ~400 KB. Vercel corta las subidas en ~4,5 MB antes
+// de llegar a la ruta, asi que el limite se mira tambien en el navegador.
+export const MAX_BYTES_PLANILLA = 4 * 1024 * 1024;
+export const MENSAJE_ARCHIVO_GRANDE = 'El archivo es demasiado grande. Parece el PRESENTISMO completo: '
+    + 'abrilo, hacé clic derecho en la pestaña TARDES → Mover o copiar → '
+    + 'Nuevo libro, y guardá esa hoja sola. Queda en menos de 1 MB.';
+
 // Minutos → reloj: 15 → '0:15', 90 → '1:30', 3150 → '52:30'. Nunca 0,25.
 export function fmtTiempo(minutos) {
     const m = Math.max(0, Math.round(Number(minutos) || 0));
