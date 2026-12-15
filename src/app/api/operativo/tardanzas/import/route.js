@@ -6,7 +6,7 @@ import { normText } from '@/lib/operativo-import';
 import { licenciasPorEmpleado } from '@/lib/faltas-licencias';
 import { quienEs } from '@/lib/quien-es';
 import { INICIO_TARDANZAS, MAX_BYTES_PLANILLA, MENSAJE_ARCHIVO_GRANDE, ROLES_ESCRITURA_TARDANZAS } from '@/lib/tardanzas';
-import { asignarLegajos, clasificarContraBase, enDiasDeLicencia, leerFilasTardes } from '@/lib/tardanzas-planilla';
+import { asignarLegajos, clasificarContraBase, conFechaReal, enDiasDeLicencia, leerFilasTardes } from '@/lib/tardanzas-planilla';
 
 // Importa la hoja TARDES del PRESENTISMO desde el Resumen de tardanzas
 // (2026-12-14). Solo trae desde el 26/11/2026: lo de antes no se usa para la
@@ -58,12 +58,16 @@ export async function POST(request) {
         const hoja = wb.SheetNames.find(n => normText(n) === 'TARDES') || wb.SheetNames[0];
         if (!hoja) return Response.json({ error: 'El archivo no tiene ninguna hoja.' }, { status: 400 });
 
-        const filas = XLSX.utils
-            .sheet_to_json(wb.Sheets[hoja], { header: 1, defval: '', raw: false })
-            .slice(1); // la primera fila son los encabezados
+        // La primera fila son los encabezados. La hoja se lee dos veces: como
+        // se ve (el tiempo, 0,25) y con el valor guardado (la fecha con su año:
+        // en pantalla dice "3-Dec" y la hoja tiene 2025 y 2026).
+        const leer = (raw) => XLSX.utils
+            .sheet_to_json(wb.Sheets[hoja], { header: 1, defval: '', raw })
+            .slice(1);
+        const filas = conFechaReal(leer(false), leer(true));
 
         // El año sale del nombre del archivo si está; si no, el año en curso.
-        // Solo hace falta para las fechas escritas "3-Dec".
+        // Solo hace falta para las fechas escritas a mano como texto "3-Dec".
         const delNombre = String(file.name || '').match(/(20\d{2})/);
         const anio = delNombre ? Number(delNombre[1]) : new Date().getFullYear();
         const hoy = todayAR();
