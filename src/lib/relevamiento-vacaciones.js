@@ -17,6 +17,13 @@ export const ESTADOS_RELEVAMIENTO = {
     no_pidio: { label: 'No pidió todavía', tono: 'gris' },
 };
 
+/** Cómo se nombra el estado de cada pedido (no de la persona). */
+export const TEXTO_ESTADO_PEDIDO = {
+    pendiente: 'sin aprobar',
+    aprobado: 'aprobado',
+    rechazado: 'rechazado',
+};
+
 // El ajuste corrige un saldo: no es algo que la persona pidió.
 const esPedido = (m) => !m.anulado_at && (m.tipo === 'tomado' || m.tipo === 'pagado');
 const vigente = (m) => !m.anulado_at && m.estado !== 'rechazado';
@@ -106,4 +113,68 @@ export function armarRelevamiento(filas, movimientos) {
                 pedidos: suyos.map(m => ({ ...m, ...describirPedido(m, suyos) })),
             };
         });
+}
+
+// --- Excel (pedido del usuario, 2026-12-16) ---
+//
+// Una hoja por situación. "Pendientes" son los que todavía no pidieron nada,
+// del más antiguo al más nuevo; "Solicitadas", lo que espera a la jefa. Las
+// rechazadas van aparte para que nadie quede afuera del archivo.
+
+const HOJAS = [
+    { nombre: 'Pendientes', estado: 'no_pidio' },
+    { nombre: 'Aprobadas', estado: 'aprobada' },
+    { nombre: 'Solicitadas', estado: 'pendiente' },
+    { nombre: 'Rechazadas', estado: 'rechazada' },
+];
+
+const COLUMNAS = [
+    ['Legajo', 9], ['Operario', 34], ['Fecha de ingreso', 15], ['Antigüedad', 11],
+    ['Corresponden', 13], ['Le quedan', 10], ['Servicio', 32],
+];
+const COLUMNA_PEDIDOS = ['Pedidos', 90];
+
+const fechaExcel = (ymd) => (ymd ? fmtFecha(ymd) : '');
+
+// Los pedidos de una persona en una sola celda. El estado de cada uno va
+// adelante solo si no son todos iguales, igual que en la pantalla.
+function textoPedidos(pedidos) {
+    const mezclados = new Set(pedidos.map(m => m.estado)).size > 1;
+    return pedidos.map(m => {
+        const estado = mezclados ? `${TEXTO_ESTADO_PEDIDO[m.estado] || m.estado}: ` : '';
+        return estado + [m.titulo, ...m.detalles].join(' · ');
+    }).join(' | ');
+}
+
+// Más antigüedad primero; a igual fecha de ingreso, por nombre.
+const porAntiguedad = (a, b) => String(a.fecha_ingreso || '9999').localeCompare(String(b.fecha_ingreso || '9999'))
+    || String(a.nombre).localeCompare(String(b.nombre), 'es');
+
+/**
+ * Las hojas del Excel del relevamiento, sin depender de la librería de Excel.
+ * @param personas lo que devuelve armarRelevamiento (ya en orden alfabético)
+ * @returns {{ nombre: string, columnas: string[], anchos: number[], filas: object[] }[]}
+ */
+export function hojasRelevamiento(personas) {
+    return HOJAS.map(({ nombre, estado }) => {
+        const conPedidos = estado !== 'no_pidio';
+        const cols = conPedidos ? [...COLUMNAS, COLUMNA_PEDIDOS] : COLUMNAS;
+        let lista = (personas || []).filter(p => p.estado === estado);
+        if (estado === 'no_pidio') lista = [...lista].sort(porAntiguedad);
+        return {
+            nombre,
+            columnas: cols.map(c => c[0]),
+            anchos: cols.map(c => c[1]),
+            filas: lista.map(p => ({
+                Legajo: p.legajo || '',
+                Operario: p.nombre,
+                'Fecha de ingreso': fechaExcel(p.fecha_ingreso),
+                Antigüedad: p.anios ?? '',
+                Corresponden: p.dias ?? '',
+                'Le quedan': p.saldo ?? '',
+                Servicio: p.servicio || '',
+                ...(conPedidos ? { Pedidos: textoPedidos(p.pedidos) } : {}),
+            })),
+        };
+    });
 }

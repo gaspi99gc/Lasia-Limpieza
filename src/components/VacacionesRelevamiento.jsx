@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { matchesSearch } from '@/lib/search';
-import { ESTADOS_RELEVAMIENTO, armarRelevamiento } from '@/lib/relevamiento-vacaciones';
+import { notify } from '@/lib/toast';
+import { downloadWorkbook } from '@/lib/xlsx-download';
+import {
+    ESTADOS_RELEVAMIENTO, TEXTO_ESTADO_PEDIDO, armarRelevamiento, hojasRelevamiento,
+} from '@/lib/relevamiento-vacaciones';
 
 // Relevamiento (pedido del usuario, 2026-12-15): todos los activos en una sola
 // lista, para buscar a cualquiera por nombre y ver en qué está, sin saltar
@@ -20,10 +24,26 @@ const TONOS = {
 
 // Cómo se nombra el estado de cada pedido (no de la persona).
 const ESTADO_PEDIDO = {
-    pendiente: { texto: 'sin aprobar', color: TONOS.ambar[0] },
-    aprobado: { texto: 'aprobado', color: TONOS.verde[0] },
-    rechazado: { texto: 'rechazado', color: TONOS.rojo[0] },
+    pendiente: { texto: TEXTO_ESTADO_PEDIDO.pendiente, color: TONOS.ambar[0] },
+    aprobado: { texto: TEXTO_ESTADO_PEDIDO.aprobado, color: TONOS.verde[0] },
+    rechazado: { texto: TEXTO_ESTADO_PEDIDO.rechazado, color: TONOS.rojo[0] },
 };
+
+// El Excel lleva a todos, aunque haya algo escrito en el buscador.
+async function exportarExcel(personas, periodo) {
+    if (!personas.length) { notify.error('No hay nadie para exportar.'); return; }
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    for (const h of hojasRelevamiento(personas)) {
+        // Con `header`, una hoja sin nadie igual sale con sus columnas.
+        const ws = XLSX.utils.json_to_sheet(h.filas, { header: h.columnas });
+        ws['!cols'] = h.anchos.map(w => ({ wch: w }));
+        XLSX.utils.book_append_sheet(wb, ws, h.nombre);
+    }
+    // La fecha en el nombre: es una foto del día, y la de mañana va a ser otra.
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+    downloadWorkbook(XLSX, wb, `Relevamiento_vacaciones_${periodo}_${hoy}.xlsx`);
+}
 
 export default function VacacionesRelevamiento({ filas, periodo, sinFecha = 0 }) {
     const [movimientos, setMovimientos] = useState(null);
@@ -84,6 +104,9 @@ export default function VacacionesRelevamiento({ filas, periodo, sinFecha = 0 })
                         ? `${visibles.length} de ${personas.length}`
                         : `${personas.length} personas`}
                 </span>
+                <button className="btn btn-secondary" style={{ fontSize: '0.85rem' }} onClick={() => exportarExcel(personas, periodo)}>
+                    Excel
+                </button>
             </div>
 
             <div className="card relev-lista">
