@@ -31,6 +31,8 @@ const ultimoDiaDelMes = (ym) => {
 };
 const fmtYMD = (ymd) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '');
 const fmtHs = (n) => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
+// Una misma persona: por legajo en la app si lo tiene, si no por el nombre.
+const clavePersona = (f) => (f.employee_id ? `e${f.employee_id}` : `n${f.nombre}`);
 
 const MOTIVO_LABEL = {
     enfermedad: 'Enfermedad', personal: 'Tema personal', accidente: 'Accidente',
@@ -127,7 +129,7 @@ export default function ReportesFaltasPage() {
     const hayInferidas = inferidas > 0;
 
     const resumen = useMemo(() => {
-        const personas = new Set(cuentan.map(f => (f.employee_id ? `e${f.employee_id}` : `n${f.nombre}`)));
+        const personas = new Set(cuentan.map(clavePersona));
         const horas = cuentan.reduce((a, f) => a + (Number(f.horas) || 0), 0);
         const dias = new Set(cuentan.map(f => f.fecha));
         return { turnos: cuentan.length, horas, personas: personas.size, dias: dias.size };
@@ -150,7 +152,7 @@ export default function ReportesFaltasPage() {
     }, [cuentan, medida]);
 
     const porPersona = useMemo(
-        () => agrupar(f => (f.employee_id ? `e${f.employee_id}` : `n${f.nombre}`), f => f.nombre),
+        () => agrupar(clavePersona, f => f.nombre),
         [agrupar]
     );
     const porServicio = useMemo(
@@ -185,6 +187,25 @@ export default function ReportesFaltasPage() {
             XLSX.utils.book_append_sheet(wb, ws, nombre);
         };
 
+        // Primero el total de horas por persona, como el ranking de la
+        // pantalla: es lo que se busca al abrir el archivo. Siempre por horas,
+        // aunque en pantalla se ordene por cantidad.
+        const totales = new Map();
+        for (const f of faltas) {
+            const k = clavePersona(f);
+            if (!totales.has(k)) totales.set(k, { Operario: f.nombre, Legajo: f.legajo || '', Horas: 0, Faltas: 0 });
+            const e = totales.get(k);
+            e.Horas += Number(f.horas) || 0;
+            e.Faltas += 1;
+        }
+        hoja('Por operario', [...totales.values()]
+            .map(e => ({ ...e, Horas: Math.round(e.Horas * 100) / 100 }))
+            .sort((a, b) => b.Horas - a.Horas || b.Faltas - a.Faltas || a.Operario.localeCompare(b.Operario)),
+        [34, 10, 10, 10]);
+        hoja('Por servicio', porServicio.map(e => ({ Servicio: e.label, Turnos: e.turnos, Horas: e.horas })), [40, 10, 10]);
+        hoja('Por motivo', porMotivo.map(e => ({ Motivo: e.label, Turnos: e.turnos, Horas: e.horas })), [20, 10, 10]);
+
+        // El detalle, una fila por falta, queda al final para quien lo necesite.
         hoja('Detalle', faltas.map(f => ({
             Fecha: fmtYMD(f.fecha),
             Operario: f.nombre,
@@ -192,15 +213,12 @@ export default function ReportesFaltasPage() {
             Servicio: f.servicio || '',
             Horas: f.horas ?? '',
             Motivo: MOTIVO_LABEL[f.motivo] || f.motivo,
-            // Si tiene, ese día es licencia y la falta no suma en los resúmenes.
+            // Si tiene, ese día había licencia cargada: la falta cuenta igual,
+            // pero así se la distingue (decidido el 2026-10-30).
             Licencia: f.licencia?.texto || '',
             Nota: f.nota || '',
             'Cargó': f.registrado_por || '',
         })), [12, 30, 10, 34, 8, 16, 24, 30, 20]);
-
-        hoja('Por operario', porPersona.map(e => ({ Operario: e.label, Turnos: e.turnos, Horas: e.horas })), [30, 10, 10]);
-        hoja('Por servicio', porServicio.map(e => ({ Servicio: e.label, Turnos: e.turnos, Horas: e.horas })), [40, 10, 10]);
-        hoja('Por motivo', porMotivo.map(e => ({ Motivo: e.label, Turnos: e.turnos, Horas: e.horas })), [20, 10, 10]);
 
         downloadWorkbook(XLSX, wb, `Faltas_${desde}_a_${hasta}.xlsx`);
     };
@@ -327,7 +345,8 @@ export default function ReportesFaltasPage() {
 
                         <p style={{ margin: '1rem 0.25rem 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                             Del {fmtYMD(desde)} al {fmtYMD(hasta)}. No incluye las faltas anuladas.
-                            El Excel trae el detalle completo más un resumen por operario, por servicio y por motivo.
+                            El Excel abre con el total de horas de cada operario; en las otras pestañas,
+                            por servicio, por motivo y el detalle de cada falta.
                         </p>
                     </>
                 )}
