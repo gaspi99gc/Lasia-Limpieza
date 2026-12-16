@@ -193,6 +193,19 @@ test('hojasRelevamiento: Pendientes va por antigüedad, el más antiguo arriba',
     assert.ok(!pend.columnas.includes('Pedidos'));
 });
 
+test('hojasRelevamiento: todas las hojas van por antigüedad, no solo Pendientes', () => {
+    const filas = [
+        conIngreso(1, 'ANA NUEVA', '2024-02-01', 2),
+        conIngreso(2, 'BETO VIEJO', '2008-06-15', 18, 28),
+        conIngreso(3, 'CARLA MEDIA', '2016-09-01', 10, 21),
+    ];
+    for (const estado of ['aprobado', 'pendiente', 'rechazado']) {
+        const movs = [1, 2, 3].map(id => mov(id, { estado }));
+        const hoja = hojasRelevamiento(armarRelevamiento(filas, movs)).find(h => h.filas.length);
+        assert.deepEqual(hoja.filas.map(f => f.Operario), ['BETO VIEJO', 'CARLA MEDIA', 'ANA NUEVA'], hoja.nombre);
+    }
+});
+
 test('hojasRelevamiento: los pedidos van en una columna, con su estado solo si se mezclan', () => {
     const filas = [conIngreso(1, 'MEZCLA UNO', '2015-03-01', 11, 28), conIngreso(2, 'SOLO UNO', '2015-03-01', 11)];
     const movs = [
