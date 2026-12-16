@@ -5,10 +5,37 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { notify } from '@/lib/toast';
 import { normalizeText } from '@/lib/search';
 import { downloadWorkbook } from '@/lib/xlsx-download';
+import { parseAppDate } from '@/lib/datetime';
 
 // Antecedentes penales primero (es la prioridad de RRHH); si cambia el id, ajustar.
 const TIPO_PRIORITARIO = 'antecedentes';
 const esPrioritario = (nombre) => normalizeText(nombre).includes(TIPO_PRIORITARIO);
+
+// 'YYYY-MM-DD' -> 'DD/MM/YYYY'. Se parte el string en vez de usar Date:
+// en Argentina new Date('2026-10-15') cae un día antes.
+const fmtFecha = (ymd) => {
+    if (!ymd) return '';
+    const [a, m, d] = String(ymd).slice(0, 10).split('-');
+    return a && m && d ? `${d}/${m}/${a}` : '';
+};
+
+const porNombre = (a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`, 'es');
+
+// Ordena la lista según la columna elegida. Quien no tiene fecha de ingreso
+// cargada va siempre al final, en cualquiera de los dos sentidos: si no,
+// al invertir el orden aparecerían arriba de todo y taparían la lista.
+function ordenarFilas(filas, orden) {
+    const signo = orden.desc ? -1 : 1;
+    return [...filas].sort((a, b) => {
+        if (orden.col === 'ingreso') {
+            if (!a.fecha_ingreso !== !b.fecha_ingreso) return a.fecha_ingreso ? -1 : 1;
+            const r = String(a.fecha_ingreso || '').localeCompare(String(b.fecha_ingreso || ''));
+            // A igualdad de fecha, por nombre: así no bailan al volver a tocar.
+            return r * signo || porNombre(a, b);
+        }
+        return porNombre(a, b) * signo;
+    });
+}
 
 export default function DocFaltantesView() {
     const router = useRouter();
@@ -27,6 +54,15 @@ export default function DocFaltantesView() {
     // La selección puede ser un documento o un dato del legajo.
     const [sel, setSel] = useState(null); // { grupo: 'doc'|'dato', id }
     const [search, setSearch] = useState('');
+    // Por defecto, alfabético (como viene de la API). Se mantiene al cambiar
+    // de lista: si estoy mirando por fecha, sigo mirando por fecha.
+    const [orden, setOrden] = useState({ col: 'nombre', desc: false });
+
+    // Tocar la misma columna invierte el sentido; cambiar de columna arranca
+    // de la A en nombres y de los más antiguos en la fecha de ingreso.
+    const ordenarPor = (col) => {
+        setOrden(prev => prev.col === col ? { col, desc: !prev.desc } : { col, desc: false });
+    };
 
     // Elegir una lista reemplaza la URL (no la apila): es cambiar lo que estoy
     // mirando, no moverme a otro lado. Así "atrás" desde acá sale de la
@@ -89,22 +125,29 @@ export default function DocFaltantesView() {
     const faltantesFiltrados = useMemo(() => {
         if (!tipoActual) return [];
         const q = normalizeText(search);
-        return tipoActual.faltantes.filter(e =>
+        const filtrados = tipoActual.faltantes.filter(e =>
             !q || normalizeText(`${e.apellido} ${e.nombre} ${e.legajo} ${e.servicio || ''}`).includes(q)
         );
-    }, [tipoActual, search]);
+        return ordenarFilas(filtrados, orden);
+    }, [tipoActual, search, orden]);
 
     const exportarExcel = async () => {
         if (!tipoActual || !tipoActual.faltantes.length) { notify.error('No hay faltantes para exportar.'); return; }
         const XLSX = await import('xlsx');
-        const rows = tipoActual.faltantes.map(e => ({
-            Apellido: e.apellido,
-            Nombre: e.nombre,
-            Legajo: e.legajo,
-            Servicio: e.servicio || '',
-        }));
-        const ws = XLSX.utils.json_to_sheet(rows);
-        ws['!cols'] = [{ width: 22 }, { width: 22 }, { width: 10 }, { width: 40 }];
+        // El Excel sale en el mismo orden que la pantalla. La fecha va como
+        // fecha REAL (no texto), así en Excel también se puede ordenar y filtrar.
+        const rows = ordenarFilas(tipoActual.faltantes, orden).map(e => {
+            const fecha = e.fecha_ingreso ? parseAppDate(e.fecha_ingreso) : null;
+            return {
+                Apellido: e.apellido,
+                Nombre: e.nombre,
+                Legajo: e.legajo,
+                'Fecha de ingreso': (fecha && !Number.isNaN(fecha.getTime())) ? fecha : '',
+                Servicio: e.servicio || '',
+            };
+        });
+        const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true, dateNF: 'dd/mm/yyyy' });
+        ws['!cols'] = [{ width: 22 }, { width: 22 }, { width: 10 }, { width: 16 }, { width: 40 }];
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Faltantes');
         const nombreArch = tipoActual.nombre.replace(/[^a-zA-Z0-9]+/g, '_');
@@ -217,9 +260,29 @@ export default function DocFaltantesView() {
                         <table className="table mobile-cards-table">
                             <thead>
                                 <tr>
-                                    <th>Empleado</th>
-                                    <th>Legajo</th>
-                                    <th>Servicio</th>
+                                    {[
+                                        { col: 'nombre', label: 'Empleado' },
+                                        { col: null, label: 'Legajo' },
+                                        { col: 'ingreso', label: 'Fecha de ingreso' },
+                                        { col: null, label: 'Servicio' },
+                                    ].map(h => {
+                                        if (!h.col) return <th key={h.label}>{h.label}</th>;
+                                        const activa = orden.col === h.col;
+                                        return (
+                                            <th
+                                                key={h.label}
+                                                onClick={() => ordenarPor(h.col)}
+                                                title="Ordenar por esta columna"
+                                                aria-sort={activa ? (orden.desc ? 'descending' : 'ascending') : 'none'}
+                                                style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}
+                                            >
+                                                {h.label}
+                                                <span style={{ marginLeft: '0.3rem', opacity: activa ? 1 : 0.25 }}>
+                                                    {activa ? (orden.desc ? '▼' : '▲') : '▽'}
+                                                </span>
+                                            </th>
+                                        );
+                                    })}
                                     <th style={{ textAlign: 'right' }}>Acción</th>
                                 </tr>
                             </thead>
@@ -233,15 +296,18 @@ export default function DocFaltantesView() {
                                     >
                                         <td data-label="Empleado" style={{ fontWeight: 600 }}>{e.apellido}, {e.nombre}</td>
                                         <td data-label="Legajo">{e.legajo || '—'}</td>
+                                        <td data-label="Ingreso" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                                            {fmtFecha(e.fecha_ingreso) || <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                                        </td>
                                         <td data-label="Servicio">{e.servicio || <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
                                         <td data-label="Acción" className="mobile-hide-label" style={{ textAlign: 'right' }}>
-                                            <span className="btn btn-secondary" style={{ padding: '0.3rem 0.7rem', fontSize: '0.8rem' }}>Abrir legajo →</span>
+                                            <span className="btn btn-secondary" style={{ padding: '0.3rem 0.7rem', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>Abrir legajo →</span>
                                         </td>
                                     </tr>
                                 ))}
                                 {faltantesFiltrados.length === 0 && (
                                     <tr>
-                                        <td colSpan={4} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
+                                        <td colSpan={5} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
                                             {search ? 'Ningún empleado coincide con la búsqueda.' : '¡No falta nadie en esta categoría! 🎉'}
                                         </td>
                                     </tr>

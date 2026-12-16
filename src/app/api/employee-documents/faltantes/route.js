@@ -44,7 +44,7 @@ export async function GET(req) {
         // Los campos del contacto de emergencia son nuevos: si la migración
         // todavía no corrió, la consulta falla. Se reintenta sin ellos para no
         // romper la vista de documentación, que no depende de esos datos.
-        const SELECT_BASE = 'id, apellido, nombre, legajo, servicio_id, direccion, services:servicio_id(name)';
+        const SELECT_BASE = 'id, apellido, nombre, legajo, fecha_ingreso, servicio_id, direccion, services:servicio_id(name)';
         const soloActivos = (q) => q.eq('estado_empleado', 'Activo');
         let activos;
         let hayContactoEmergencia = true;
@@ -68,6 +68,18 @@ export async function GET(req) {
 
         const totalActivos = activos.length;
 
+        // Una fila de la lista de faltantes. La misma para documentos y para
+        // datos del legajo, así la pantalla y el Excel las tratan igual.
+        const aFila = (e) => ({
+            id: e.id,
+            apellido: e.apellido || '',
+            nombre: e.nombre || '',
+            legajo: e.legajo || '',
+            fecha_ingreso: e.fecha_ingreso || null,
+            servicio: e.services?.name || null,
+        });
+        const porNombre = (a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`, 'es');
+
         // 4) Resumen por tipo + lista de faltantes por tipo
         const porTipo = tipos.map(t => {
             const faltan = activos.filter(e => !tienePar.has(`${e.id}|${t.id}`));
@@ -78,29 +90,13 @@ export async function GET(req) {
                 tienen: totalActivos - faltan.length,
                 faltan: faltan.length,
                 // Lista de los que NO tienen este documento.
-                faltantes: faltan
-                    .map(e => ({
-                        id: e.id,
-                        apellido: e.apellido || '',
-                        nombre: e.nombre || '',
-                        legajo: e.legajo || '',
-                        servicio: e.services?.name || null,
-                    }))
-                    .sort((a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`, 'es')),
+                faltantes: faltan.map(aFila).sort(porNombre),
             };
         });
 
         // 5) Datos del legajo que no son documentos adjuntos pero también faltan:
         // el relevamiento de domicilio y contacto de emergencia, y el servicio
         // asignado. Misma forma que porTipo para reusar la lista y el Excel.
-        const aFila = (e) => ({
-            id: e.id,
-            apellido: e.apellido || '',
-            nombre: e.nombre || '',
-            legajo: e.legajo || '',
-            servicio: e.services?.name || null,
-        });
-        const porNombre = (a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`, 'es');
 
         const definiciones = [
             { dato_key: 'domicilio', nombre: 'Domicilio', falta: (e) => !e.direccion },
