@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    ESTADOS_RELEVAMIENTO, armarRelevamiento, describirPedido,
+    ESTADOS_RELEVAMIENTO, armarRelevamiento, describirPedido, hojasRelevamiento,
 } from '../src/lib/relevamiento-vacaciones.js';
 
 // Nombres de mentira: los de verdad viven en la base (el repo es público).
@@ -149,4 +149,68 @@ test('describirPedido: rechazado con el motivo', () => {
     const d = describirPedido(mov(1, { estado: 'rechazado', resuelto_nota: 'no hay cobertura' }), []);
     assert.equal(d.estado, 'rechazado');
     assert.ok(d.detalles.includes('motivo: no hay cobertura'));
+});
+
+// --- Excel del relevamiento (pedido del usuario, 2026-12-16) ---
+
+const conIngreso = (id, nombre, fecha_ingreso, anios, dias = 14) => ({ ...fila(id, nombre), fecha_ingreso, anios, dias });
+
+test('hojasRelevamiento: cuatro hojas en el orden pedido, cada persona en la suya', () => {
+    const filas = [
+        conIngreso(1, 'APROBADA UNO', '2015-03-01', 11),
+        conIngreso(2, 'SOLICITADA DOS', '2020-05-10', 6),
+        conIngreso(3, 'RECHAZADA TRES', '2019-01-01', 7),
+        conIngreso(4, 'PENDIENTE CUATRO', '2010-08-01', 16, 28),
+    ];
+    const movs = [
+        mov(1, { estado: 'aprobado' }),
+        mov(2, { estado: 'pendiente' }),
+        mov(3, { estado: 'rechazado', resuelto_nota: 'no hay cobertura' }),
+    ];
+    const hojas = hojasRelevamiento(armarRelevamiento(filas, movs));
+    assert.deepEqual(hojas.map(h => h.nombre), ['Pendientes', 'Aprobadas', 'Solicitadas', 'Rechazadas']);
+    const operarios = (n) => hojas.find(h => h.nombre === n).filas.map(f => f.Operario);
+    assert.deepEqual(operarios('Pendientes'), ['PENDIENTE CUATRO']);
+    assert.deepEqual(operarios('Aprobadas'), ['APROBADA UNO']);
+    assert.deepEqual(operarios('Solicitadas'), ['SOLICITADA DOS']);
+    assert.deepEqual(operarios('Rechazadas'), ['RECHAZADA TRES']);
+});
+
+test('hojasRelevamiento: Pendientes va por antigüedad, el más antiguo arriba', () => {
+    const filas = [
+        conIngreso(1, 'ANA NUEVA', '2024-02-01', 2),
+        conIngreso(2, 'BETO VIEJO', '2008-06-15', 18, 28),
+        conIngreso(3, 'CARLA MEDIA', '2016-09-01', 10, 21),
+        conIngreso(4, 'DORA MEDIA', '2016-09-01', 10, 21),
+    ];
+    const pend = hojasRelevamiento(armarRelevamiento(filas, [])).find(h => h.nombre === 'Pendientes');
+    assert.deepEqual(pend.filas.map(f => f.Operario), ['BETO VIEJO', 'CARLA MEDIA', 'DORA MEDIA', 'ANA NUEVA']);
+    assert.deepEqual(pend.filas[0], {
+        Legajo: '2', Operario: 'BETO VIEJO', 'Fecha de ingreso': '15/06/2008', Antigüedad: 18,
+        Corresponden: 28, 'Le quedan': 14, Servicio: 'Servicio X',
+    });
+    // Pendientes no lleva la columna de pedidos: no pidió nada.
+    assert.ok(!pend.columnas.includes('Pedidos'));
+});
+
+test('hojasRelevamiento: los pedidos van en una columna, con su estado solo si se mezclan', () => {
+    const filas = [conIngreso(1, 'MEZCLA UNO', '2015-03-01', 11, 28), conIngreso(2, 'SOLO UNO', '2015-03-01', 11)];
+    const movs = [
+        mov(1, { estado: 'aprobado' }),
+        mov(1, { estado: 'pendiente', fecha_desde: '2027-02-15', fecha_hasta: '2027-02-28' }),
+        mov(2, { estado: 'aprobado' }),
+    ];
+    const hojas = hojasRelevamiento(armarRelevamiento(filas, movs));
+    const mezcla = hojas.find(h => h.nombre === 'Solicitadas').filas[0];
+    assert.match(mezcla.Pedidos, /^aprobado: 1° de enero .* \| sin aprobar: /);
+    const solo = hojas.find(h => h.nombre === 'Aprobadas').filas[0];
+    assert.ok(solo.Pedidos.startsWith('1° de enero'));
+});
+
+test('hojasRelevamiento: una hoja sin nadie igual tiene sus columnas', () => {
+    const hojas = hojasRelevamiento(armarRelevamiento([conIngreso(1, 'NADIE', '2015-03-01', 11)], []));
+    const rech = hojas.find(h => h.nombre === 'Rechazadas');
+    assert.equal(rech.filas.length, 0);
+    assert.deepEqual(rech.columnas, ['Legajo', 'Operario', 'Fecha de ingreso', 'Antigüedad', 'Corresponden', 'Le quedan', 'Servicio', 'Pedidos']);
+    assert.equal(rech.anchos.length, rech.columnas.length);
 });
