@@ -3,13 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import MainLayout from '@/components/MainLayout';
-import ImportarTardanzasPlanilla from '@/components/ImportarTardanzasPlanilla';
-import { getSessionUser } from '@/lib/session';
 import { notify } from '@/lib/toast';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 import { etiquetaPeriodo, moverMes, periodoDe, rangoPeriodo } from '@/lib/periodo-liquidacion';
 import {
-    armarLibroTardanzas, fmtTiempo, PRIMER_PERIODO, resumenPorPersona, ROLES_ESCRITURA_TARDANZAS,
+    armarLibroTardanzas, fmtTiempo, PRIMER_PERIODO, resumenPorPersona,
 } from '@/lib/tardanzas';
 
 // Tardanzas por persona en el período de liquidación (26 al 25). Es lo que se
@@ -37,17 +35,12 @@ const ESTILOS = `
 `;
 
 export default function ResumenTardanzasPage() {
-    const [role, setRole] = useState(null);
     const enCurso = periodoDe(todayAR());
     const [mes, setMes] = useState(enCurso);
     const [tardanzas, setTardanzas] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [abiertos, setAbiertos] = useState(() => new Set());
-    const [importando, setImportando] = useState(false);
-
-    useEffect(() => { setRole(getSessionUser()?.role || null); }, []);
-    const puedeImportar = ROLES_ESCRITURA_TARDANZAS.includes(role);
 
     const cargar = useCallback(async (m) => {
         setLoading(true);
@@ -123,14 +116,7 @@ export default function ResumenTardanzasPage() {
                     </div>
                     {flecha(1, 'Período siguiente', mes >= enCurso)}
                     <button className="btn btn-secondary" onClick={bajarExcel} disabled={loading || !resumen.length}>⬇ Excel</button>
-                    {puedeImportar && (
-                        <button className="btn btn-secondary" onClick={() => setImportando(true)} disabled={importando}>⤒ Importar planilla</button>
-                    )}
                 </header>
-
-                {importando && (
-                    <ImportarTardanzasPlanilla onImportado={() => cargar(mes)} onCerrar={() => setImportando(false)} />
-                )}
 
                 {error && (
                     <div className="card" style={{ padding: '1.25rem', color: 'var(--error)', marginBottom: '1rem' }}>{error}</div>

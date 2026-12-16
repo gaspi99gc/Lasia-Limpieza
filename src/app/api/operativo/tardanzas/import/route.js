@@ -8,9 +8,12 @@ import { quienEs } from '@/lib/quien-es';
 import { INICIO_TARDANZAS, MAX_BYTES_PLANILLA, MENSAJE_ARCHIVO_GRANDE, ROLES_ESCRITURA_TARDANZAS } from '@/lib/tardanzas';
 import { asignarLegajos, clasificarContraBase, conFechaReal, enDiasDeLicencia, leerFilasTardes } from '@/lib/tardanzas-planilla';
 
-// Importa la hoja TARDES del PRESENTISMO desde el Resumen de tardanzas
-// (2026-12-14). Solo trae desde el 26/11/2026: lo de antes no se usa para la
-// liquidación y no se importa.
+// Importa la hoja TARDES del PRESENTISMO (2026-12-14). Solo trae desde el
+// 26/11/2026: lo de antes no se usa para la liquidación y no se importa.
+//
+// Sin botón en la pantalla (2026-12-16): la importación se hace una sola vez,
+// a pedido del usuario, llamando a esta API. Después operaciones carga las
+// tardanzas en la app.
 //
 // Se sube la hoja TARDES sola: el PRESENTISMO entero pesa 30 MB y Vercel corta
 // en ~4,5 MB. Si alguien manda el archivo entero, el error explica cómo
