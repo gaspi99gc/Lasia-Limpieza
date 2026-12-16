@@ -117,9 +117,10 @@ export function armarRelevamiento(filas, movimientos) {
 
 // --- Excel (pedido del usuario, 2026-12-16) ---
 //
-// Una hoja por situación. "Pendientes" son los que todavía no pidieron nada,
-// del más antiguo al más nuevo; "Solicitadas", lo que espera a la jefa. Las
-// rechazadas van aparte para que nadie quede afuera del archivo.
+// Una hoja por situación. "Pendientes" son los que todavía no pidieron nada;
+// "Solicitadas", lo que espera a la jefa. Las rechazadas van aparte para que
+// nadie quede afuera del archivo. Todas del más antiguo al más nuevo (el
+// usuario lo pidió primero para Pendientes y al otro día para el resto).
 
 const HOJAS = [
     { nombre: 'Pendientes', estado: 'no_pidio' },
@@ -152,15 +153,14 @@ const porAntiguedad = (a, b) => String(a.fecha_ingreso || '9999').localeCompare(
 
 /**
  * Las hojas del Excel del relevamiento, sin depender de la librería de Excel.
- * @param personas lo que devuelve armarRelevamiento (ya en orden alfabético)
+ * @param personas lo que devuelve armarRelevamiento
  * @returns {{ nombre: string, columnas: string[], anchos: number[], filas: object[] }[]}
  */
 export function hojasRelevamiento(personas) {
     return HOJAS.map(({ nombre, estado }) => {
         const conPedidos = estado !== 'no_pidio';
         const cols = conPedidos ? [...COLUMNAS, COLUMNA_PEDIDOS] : COLUMNAS;
-        let lista = (personas || []).filter(p => p.estado === estado);
-        if (estado === 'no_pidio') lista = [...lista].sort(porAntiguedad);
+        const lista = (personas || []).filter(p => p.estado === estado).sort(porAntiguedad);
         return {
             nombre,
             columnas: cols.map(c => c[0]),
