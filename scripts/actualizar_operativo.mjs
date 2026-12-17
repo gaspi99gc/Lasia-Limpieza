@@ -58,6 +58,13 @@ const EXTRA = {
     'CONSORCIO DE PROPIETARIOS JORGE NEWBERY 3272( se modifico el horario desde el 02-11)': 183,
     'DENO.- SOLO DOS VECES POR SEMANA - FRANQUERO DE ALTOS PORTEÑOS': 210,
     'ZARA PATIO BULLRICH - franquera (tres veces por semana )': 274,
+    // Operativo del 16/12: servicios dados de alta por el equipo y el mismo
+    // servicio con otra anotación.
+    'SPORTCLUB AVELLANEDA': 311,
+    'SPORTCLUB AVELLANEDA - inicio por final de obra 03-12': 311,
+    'LUXCAR S.A ( MORON ) - SEDE NUEVA': 312,                     // LUXCAR MORON II
+    'THE AMALGAMA S.R.L': 301,
+    'KEMINI S.A- LOCAL - NUEVO SERVICIO': null,                   // Armenia 1679: todavía sin alta en Servicios
 };
 for (const [k, v] of Object.entries(EXTRA)) RULES.set(clave(k), v);
 const conocido = (t) => RULES.has(clave(t));
@@ -66,7 +73,11 @@ const conocido = (t) => RULES.has(clave(t));
 // dirección) y teléfonos sueltos. Quedan sin servicio y no se avisan como
 // servicios nuevos. Se reconocen por la forma y NO por el nombre: el repo es
 // público y no van nombres de personas (menos con una licencia) acá.
-const esAnotacion = (f) => /^LICENCIA/i.test(clave(f.direccion)) || /^[\d\s+]+$/.test(clave(f.servicio));
+// También las filas sueltas sin nadie, sin supervisor y sin ningún horario
+// (listas de nombres o recordatorios anotados al pie).
+const sinHorarios = (f) => !Object.values(f.celdas || {}).some((c) => c.hi != null || c.he != null);
+const esAnotacion = (f) => /^LICENCIA/i.test(clave(f.direccion)) || /^[\d\s+]+$/.test(clave(f.servicio))
+    || (f.tipo === 'vacante' && !f.nombre && !clave(f.supervisor) && sinHorarios(f));
 const mapSvc = (t) => RULES.get(clave(t)) ?? null;
 
 const emps = await all(() => sb.from('employees').select('id,legajo,apellido,nombre,servicio_id,estado_empleado').order('id'));
