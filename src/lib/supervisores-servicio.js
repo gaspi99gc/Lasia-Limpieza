@@ -3,7 +3,7 @@
 // mas actualizado que hay (decidido el 2026-11-18). supervisor_routes existe,
 // pero ninguna pantalla la carga.
 //
-// El Excel usa apodos: ROIMAN, NOE, LUCAS, ANTO, ROMINA. Un servicio
+// El Excel usa apodos: NOE, LUCAS, ANTO, ROMINA, CLARA. Un servicio
 // compartido dice "ANTONIO y ROIMAN", y son los dos. Cada apodo se busca como
 // comienzo de alguna palabra del nombre y apellido del supervisor en la app
 // (ANTO -> Antonio Romano, LUCAS -> Juan Lucas Torres). Se ignora si no
@@ -17,10 +17,11 @@ const normalizar = (s) => String(s || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toUpperCase().trim();
 
-// "ANTONIO y ROIMAN" -> ['ANTONIO', 'ROIMAN']
+// "ANTONIO y ROIMAN" -> ['ANTONIO', 'ROIMAN']. Desde el 16/12 el Excel también
+// trae "CLARA Y NOE - ANTONIO" y "LUCAS Y CLARA ( ANTONIO )": todos cuentan.
 export function apodosDe(texto) {
     return String(texto || '')
-        .split(/\s+y\s+|\s*[/,]\s*/i)
+        .split(/\s+y\s+|\s*[/,()\-]\s*/i)
         .map(normalizar)
         .filter(Boolean);
 }
