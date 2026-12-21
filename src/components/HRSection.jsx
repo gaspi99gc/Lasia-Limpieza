@@ -1458,7 +1458,10 @@ export default function HRSection({ initialEmpleadoId = null }) {
                     <div className="card" style={{ padding: 0, marginTop: '1.5rem' }}>
                         <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <h3 style={{ margin: 0 }}>Licencias de {emp.nombre} {emp.apellido}</h3>
-                            {!readOnly && (
+                            {/* Licencias tiene su propio permiso: Operaciones las
+                                edita también desde el legajo (2026-12-21), aunque
+                                el resto del legajo lo vea en solo lectura. */}
+                            {!licenciasReadOnly && (
                                 <button className="btn btn-primary" style={{ padding: '0.4rem 0.9rem', fontSize: '0.88rem' }} onClick={() => setShowLicenseForm(true)}>
                                     + Nueva Licencia
                                 </button>
@@ -1507,7 +1510,7 @@ export default function HRSection({ initialEmpleadoId = null }) {
                                                     {lic.notes || '---'}
                                                 </td>
                                                 <td className="mobile-hide-label">
-                                                    {!readOnly && (
+                                                    {!licenciasReadOnly && (
                                                         <div style={{ display: 'flex', gap: '0.25rem' }}>
                                                             <button
                                                                 className="btn btn-secondary"
