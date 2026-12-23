@@ -1,9 +1,24 @@
 import { supabase } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/authCookie';
+import { soloNominaBasica } from '@/lib/permisos-api';
 import { dniFromCuil } from '@/lib/cuil';
 import { engancharIngreso } from '@/lib/solicitud-personal-server';
 
-export async function GET() {
+export async function GET(req) {
     try {
+        // El supervisor recibe lo justo para elegir a un operario activo.
+        const session = await getSessionFromRequest(req);
+        if (soloNominaBasica(session?.role)) {
+            const { data, error } = await supabase
+                .from('employees')
+                .select('id, legajo, nombre, apellido, estado_empleado')
+                .eq('estado_empleado', 'Activo')
+                .order('apellido', { ascending: true })
+                .order('nombre', { ascending: true });
+            if (error) throw error;
+            return Response.json(data || []);
+        }
+
         const { data, error } = await supabase
             .from('employees')
             .select('*, services:servicio_id(name)')

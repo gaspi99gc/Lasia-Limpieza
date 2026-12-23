@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
 import { getSessionFromRequest } from '@/lib/authCookie';
+import { autorDeInformes, soloNominaBasica } from '@/lib/permisos-api';
 import { moverServicioDelLegajo } from '@/lib/cambio-servicio';
 
 // Quienes pueden cargar un cambio de servicio: ahora tambien mueve el legajo,
@@ -14,7 +15,10 @@ export async function GET(req) {
     try {
         const { searchParams } = new URL(req.url);
         const empleadoId = searchParams.get('empleado_id');
-        const autorId = searchParams.get('autor_id');
+        const session = await getSessionFromRequest(req);
+        const autorId = autorDeInformes(session, searchParams.get('autor_id'));
+        // Sin usuario identificado no hay "mis informes": nada, en vez de todos.
+        if (!autorId && soloNominaBasica(session?.role)) return Response.json([]);
 
         let query = supabase
             .from('employee_reports')
