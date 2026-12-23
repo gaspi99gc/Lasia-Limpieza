@@ -1,17 +1,5 @@
 import { supabase } from '@/lib/db';
-
-const TIPOS = ['adicional', 'horas_extras', 'liquidacion_final', 'adelanto'];
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function cleanLines(raw) {
-    if (!Array.isArray(raw)) return [];
-    return raw
-        .map(l => ({
-            operario: typeof l?.operario === 'string' ? l.operario.trim() : '',
-            monto: Number(l?.monto),
-        }))
-        .filter(l => l.operario && Number.isFinite(l.monto) && l.monto >= 0);
-}
+import { resumenPlanilla, validarPlanilla } from '@/lib/planillas-pago';
 
 export async function GET(_req, { params }) {
     try {
@@ -50,57 +38,28 @@ export async function GET(_req, { params }) {
     }
 }
 
+// Entra entera o no entra nada: lo hace una sola funcion en la base
+// (migrations/20261223_guardar_planilla_pago.sql).
 export async function PUT(req, { params }) {
     try {
         const { id } = await params;
-        const { tipo, nombre, fecha, lines } = await req.json();
+        const { planilla, error: invalida } = validarPlanilla(await req.json().catch(() => null));
+        if (invalida) return Response.json({ error: invalida }, { status: 400 });
 
-        if (!TIPOS.includes(tipo)) {
-            return Response.json({ error: 'Tipo de pago inválido' }, { status: 400 });
-        }
-        if (!nombre?.trim()) {
-            return Response.json({ error: 'El nombre de la planilla es obligatorio' }, { status: 400 });
-        }
-        if (!fecha || !DATE_RE.test(fecha)) {
-            return Response.json({ error: 'La fecha es obligatoria (formato YYYY-MM-DD)' }, { status: 400 });
-        }
-
-        const { error: updateError } = await supabase
-            .from('payment_sheets')
-            .update({ tipo, nombre: nombre.trim(), fecha })
-            .eq('id', id);
-
-        if (updateError) throw updateError;
-
-        // Reemplazamos todas las lineas: borramos las viejas e insertamos las nuevas.
-        const cleanedLines = cleanLines(lines);
-
-        const { error: delError } = await supabase
-            .from('payment_sheet_lines')
-            .delete()
-            .eq('sheet_id', id);
-
-        if (delError) throw delError;
-
-        if (cleanedLines.length > 0) {
-            const { error: insError } = await supabase
-                .from('payment_sheet_lines')
-                .insert(cleanedLines.map(l => ({ sheet_id: Number(id), operario: l.operario, monto: l.monto })));
-
-            if (insError) throw insError;
-        }
-
-        return Response.json({
-            id: Number(id),
-            tipo,
-            nombre: nombre.trim(),
-            fecha,
-            cantidad_operarios: cleanedLines.length,
-            total: cleanedLines.reduce((acc, l) => acc + l.monto, 0),
+        const { data: guardada, error } = await supabase.rpc('guardar_planilla_pago', {
+            p_id: Number(id),
+            p_tipo: planilla.tipo,
+            p_nombre: planilla.nombre,
+            p_fecha: planilla.fecha,
+            p_lineas: planilla.lineas,
         });
+        if (error) throw error;
+        if (!guardada) return Response.json({ error: 'Planilla no encontrada' }, { status: 404 });
+
+        return Response.json(resumenPlanilla(guardada, planilla));
     } catch (error) {
         console.error('Error updating payment_sheet:', error);
-        return Response.json({ error: 'Failed to update payment sheet' }, { status: 500 });
+        return Response.json({ error: 'No se pudo guardar la planilla. Abrila de nuevo para ver cómo quedó antes de reintentar.' }, { status: 500 });
     }
 }
 
