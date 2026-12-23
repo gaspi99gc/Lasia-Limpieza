@@ -59,9 +59,14 @@ export default function MiPanelTecnicoPage() {
     );
 }
 
-function PedidoDrawer({ request, onClose, onToggleFaltante, onMarkComplete, saving, togglingItemId }) {
+// Faltó = cuánto no entregó el proveedor. Lo anota Compras (desde 2026-12-23);
+// el técnico solo lo ve.
+const faltoDe = (item) => (!item.eliminado && Number(item.cantidad_faltante) > 0 ? Number(item.cantidad_faltante) : 0);
+const fmtCant = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+
+function PedidoDrawer({ request, onClose, onMarkComplete, saving }) {
     if (!request) return null;
-    const faltantesCount = (request.items || []).filter(i => i.faltante).length;
+    const faltantesCount = (request.items || []).filter(i => faltoDe(i) > 0).length;
 
     return (
         <>
@@ -97,7 +102,7 @@ function PedidoDrawer({ request, onClose, onToggleFaltante, onMarkComplete, savi
                         </div>
                         {faltantesCount > 0 && (
                             <div style={{ fontSize: '0.75rem', color: '#B91C1C', fontWeight: 600, marginTop: '0.2rem' }}>
-                                {faltantesCount} faltante{faltantesCount !== 1 ? 's' : ''} marcado{faltantesCount !== 1 ? 's' : ''}
+                                {faltantesCount} insumo{faltantesCount !== 1 ? 's' : ''} con faltante (lo anotó Compras)
                             </div>
                         )}
                     </div>
@@ -143,46 +148,25 @@ function PedidoDrawer({ request, onClose, onToggleFaltante, onMarkComplete, savi
                             {(request.items || []).map(item => (
                                 <div key={item.id} style={{
                                     borderRadius: '10px', padding: '0.7rem 0.9rem',
-                                    background: item.faltante ? '#FEF2F2' : 'var(--color-muted-surface)',
-                                    border: `1px solid ${item.faltante ? '#FECACA' : 'var(--border-color)'}`,
+                                    background: faltoDe(item) ? '#FEF2F2' : 'var(--color-muted-surface)',
+                                    border: `1px solid ${faltoDe(item) ? '#FECACA' : 'var(--border-color)'}`,
                                 }}>
                                     {/* Fila 1: nombre + badges */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
-                                        <span style={{
-                                            fontWeight: 600, fontSize: '0.92rem',
-                                            textDecoration: item.faltante ? 'line-through' : 'none',
-                                            color: item.faltante ? '#B91C1C' : 'var(--text-main)',
-                                        }}>
+                                        <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)' }}>
                                             {item.nombre || 'Insumo'}
                                         </span>
-                                        {item.faltante && (
-                                            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTANTE</span>
+                                        {faltoDe(item) > 0 && (
+                                            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTÓ {fmtCant(faltoDe(item))}</span>
                                         )}
                                         {item.agregado && (
                                             <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#047857', border: '1px solid #A7F3D0', background: '#ECFDF5', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>AGREGADO</span>
                                         )}
                                     </div>
-                                    {/* Fila 2: cantidad + botón */}
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                                        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                            <strong style={{ color: 'var(--text-main)' }}>{item.cantidad}</strong>
-                                            {item.unidad ? ` ${item.unidad}` : ''}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            disabled={togglingItemId === item.id}
-                                            onClick={() => onToggleFaltante(item, request)}
-                                            style={{
-                                                fontSize: '0.78rem', padding: '0.3rem 0.75rem', borderRadius: '8px', fontWeight: 600,
-                                                border: `1px solid ${item.faltante ? '#FECACA' : 'var(--border-color)'}`,
-                                                background: item.faltante ? '#fff' : 'var(--color-surface)',
-                                                color: item.faltante ? '#B91C1C' : 'var(--text-main)',
-                                                cursor: togglingItemId === item.id ? 'not-allowed' : 'pointer',
-                                                opacity: togglingItemId === item.id ? 0.6 : 1,
-                                            }}
-                                        >
-                                            {togglingItemId === item.id ? 'Guardando...' : (item.faltante ? 'Quitar faltante' : 'Marcar faltante')}
-                                        </button>
+                                    {/* Fila 2: cantidad */}
+                                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                        <strong style={{ color: 'var(--text-main)' }}>{item.cantidad}</strong>
+                                        {item.unidad ? ` ${item.unidad}` : ''}
                                     </div>
                                 </div>
                             ))}
@@ -222,7 +206,6 @@ function PedidosTab() {
     const [error, setError] = useState('');
     const [savingId, setSavingId] = useState(null);
     const [selectedRequest, setSelectedRequest] = useState(null);
-    const [togglingItemId, setTogglingItemId] = useState(null);
     const [search, setSearch] = useState('');
 
     const load = useCallback(async () => {
@@ -243,36 +226,6 @@ function PedidosTab() {
     }, []);
 
     useEffect(() => { load(); }, [load]);
-
-    const updateItemInState = (requestId, itemId, patch) => {
-        const updater = items => items.map(it => it.id === itemId ? { ...it, ...patch } : it);
-        setRequests(prev => prev.map(r => r.id !== requestId ? r : { ...r, items: updater(r.items || []) }));
-        setSelectedRequest(prev => prev?.id === requestId ? { ...prev, items: updater(prev.items || []) } : prev);
-    };
-
-    const toggleFaltante = async (item, request) => {
-        const user = getSessionUser();
-        const nuevo = !item.faltante;
-        setTogglingItemId(item.id);
-        updateItemInState(request.id, item.id, { faltante: nuevo });
-        try {
-            const res = await fetch('/api/supply-requests/items', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    item_id: item.id,
-                    faltante: nuevo,
-                    marcado_por: user ? `${user.name} ${user.surname}` : null,
-                }),
-            });
-            if (!res.ok) throw new Error('No se pudo actualizar el ítem.');
-        } catch (e) {
-            updateItemInState(request.id, item.id, { faltante: !nuevo });
-            notify.error(e.message);
-        } finally {
-            setTogglingItemId(null);
-        }
-    };
 
     const markComplete = async (request) => {
         const { default: Swal } = await import('sweetalert2');
@@ -326,7 +279,7 @@ function PedidosTab() {
     return (
         <div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                Tocá un pedido para ver los insumos y marcar faltantes. Cuando entregues, marcalo como completado.
+                Tocá un pedido para ver los insumos. Cuando entregues, marcalo como completado.
             </p>
 
             {/* Barra de búsqueda */}
@@ -384,7 +337,7 @@ function PedidosTab() {
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     {filtered.map(req => {
-                        const faltantes = (req.items || []).filter(i => i.faltante).length;
+                        const faltantes = (req.items || []).filter(i => faltoDe(i) > 0).length;
                         const totalItems = (req.items || []).length;
                         return (
                             <div
@@ -410,7 +363,7 @@ function PedidosTab() {
                                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                                         <span>#{req.id} · {formatArgentinaDate(req.created_at)}{(req.supervisor_surname || req.supervisor_name) ? ` · ${req.supervisor_surname || ''} ${req.supervisor_name || ''}`.trim() : ''}</span>
                                         <span style={{ color: faltantes > 0 ? '#B91C1C' : 'var(--text-muted)', fontWeight: faltantes > 0 ? 600 : 400 }}>
-                                            {totalItems} insumo{totalItems !== 1 ? 's' : ''}{faltantes > 0 ? ` · ${faltantes} faltante${faltantes !== 1 ? 's' : ''}` : ''}
+                                            {totalItems} insumo{totalItems !== 1 ? 's' : ''}{faltantes > 0 ? ` · ${faltantes} con faltante` : ''}
                                         </span>
                                     </div>
                                 </div>
@@ -433,10 +386,8 @@ function PedidosTab() {
             <PedidoDrawer
                 request={selectedRequest}
                 onClose={() => setSelectedRequest(null)}
-                onToggleFaltante={toggleFaltante}
                 onMarkComplete={markComplete}
                 saving={savingId === selectedRequest?.id}
-                togglingItemId={togglingItemId}
             />
         </div>
     );
