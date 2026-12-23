@@ -164,14 +164,14 @@ export default function FaltantesView() {
                             {totales.map((t) => (
                                 <div key={t.proveedor} style={{ flex: '1 1 180px', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '0.8rem 1rem', background: 'var(--color-surface)' }}>
                                     <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{t.proveedor}</div>
-                                    <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#B91C1C', marginTop: '0.15rem' }}>{pesos(t.monto)}</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--falto-fg)', marginTop: '0.15rem' }}>{pesos(t.monto)}</div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{t.faltantes} insumo{t.faltantes !== 1 ? 's' : ''} con faltante</div>
                                 </div>
                             ))}
                             {totales.length > 1 && (
-                                <div style={{ flex: '1 1 180px', border: '1px solid #FECACA', borderRadius: '10px', padding: '0.8rem 1rem', background: '#FEF2F2' }}>
-                                    <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#B91C1C' }}>Total</div>
-                                    <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#B91C1C', marginTop: '0.15rem' }}>{pesos(total)}</div>
+                                <div style={{ flex: '1 1 180px', border: '1px solid var(--falto-border)', borderRadius: '10px', padding: '0.8rem 1rem', background: 'var(--falto-bg)' }}>
+                                    <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--falto-fg)' }}>Total</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--falto-fg)', marginTop: '0.15rem' }}>{pesos(total)}</div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{filas.length} insumos con faltante</div>
                                 </div>
                             )}
@@ -208,7 +208,7 @@ export default function FaltantesView() {
                                             </td>
                                             <td data-label="Proveedor">{f.proveedor}</td>
                                             <td data-label="Pedido" style={{ textAlign: 'right' }}>{cant(f.pedido)}</td>
-                                            <td data-label="Faltó" style={{ textAlign: 'right', fontWeight: 700, color: '#B91C1C' }}>{cant(f.falto)}</td>
+                                            <td data-label="Faltó" style={{ textAlign: 'right', fontWeight: 700, color: 'var(--falto-fg)' }}>{cant(f.falto)}</td>
                                             <td data-label="$ unit." style={{ textAlign: 'right', whiteSpace: 'nowrap', color: f.precio ? 'inherit' : 'var(--text-muted)' }}>{f.precio ? pesos(f.precio) : 'sin precio'}</td>
                                             <td data-label="$ total" style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600 }}>{pesos(f.monto)}</td>
                                         </tr>
@@ -217,7 +217,7 @@ export default function FaltantesView() {
                                 <tfoot>
                                     <tr>
                                         <td colSpan="8" style={{ textAlign: 'right', fontWeight: 700 }}>Total</td>
-                                        <td style={{ textAlign: 'right', fontWeight: 700, color: '#B91C1C', whiteSpace: 'nowrap' }}>{pesos(total)}</td>
+                                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--falto-fg)', whiteSpace: 'nowrap' }}>{pesos(total)}</td>
                                     </tr>
                                 </tfoot>
                             </table>
