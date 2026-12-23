@@ -167,6 +167,7 @@ export default function MainLayout({ children }) {
                         { href: '/compras', label: 'Pedidos de Insumos', icon: 'compras', active: pathname === '/compras' },
                         { href: '/compras/realizados', label: 'Pedidos Completos', icon: 'realizados', active: pathname === '/compras/realizados' },
                         { href: '/compras/remitos', label: 'Remitos', icon: 'remito', active: pathname === '/compras/remitos' },
+                        { href: '/compras/faltantes', label: 'Faltantes', icon: 'informe', active: pathname === '/compras/faltantes' },
                     ],
                 },
                 {
@@ -584,6 +585,7 @@ export default function MainLayout({ children }) {
         if (pathname === '/compras') return 'Compras';
         if (pathname === '/compras/servicios') return 'Servicios';
         if (pathname === '/compras/realizados') return 'Pedidos Completos';
+        if (pathname === '/compras/faltantes') return 'Faltantes';
         if (pathname === '/jefe-operativo/pedidos') return 'Pedidos de Insumos';
         if (pathname === '/rrhh') return tabParam === 'personal' ? 'Personal' : tabParam === 'doc-faltante' ? 'Documentación faltante' : tabParam === 'periodos' ? 'Periodos de prueba' : tabParam === 'licencias' ? 'Licencias' : tabParam === 'informes' ? 'Informes' : tabParam === 'recibos' ? 'Recibos' : tabParam === 'legales' ? 'Legales' : tabParam === 'solicitud-personal' ? 'Solicitud de Personal' : 'Calendario';
         if (pathname === '/periodo-prueba') return 'Periodos de prueba';
