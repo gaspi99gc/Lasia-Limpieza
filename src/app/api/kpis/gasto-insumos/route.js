@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/db';
 import { denyUnlessRole } from '@/lib/apiAuth';
 import { getArgentinaDateStamp } from '@/lib/datetime';
+import { cantidadRecibida } from '@/lib/faltantes';
 
 export const runtime = 'nodejs';
 
@@ -8,7 +9,9 @@ export const runtime = 'nodejs';
 const ROLES_GASTO = ['admin', 'direccion', 'jefe_operativo', 'purchases'];
 
 // KPI: gasto de insumos por servicio y por mes.
-// Gasto = suma de (cantidad final × precio del insumo) de los items NO eliminados,
+// Gasto = suma de (cantidad recibida × precio del insumo) de los items NO eliminados,
+// donde recibida = cantidad final menos lo que faltó (Compras lo descuenta de la
+// factura, así que no es gasto; decisión del 2026-12-23),
 // contando pedidos ya procesados por compras: status 'cerrado' o 'revisado'
 // (los 'pendiente' NO cuentan porque todavía pueden cambiar). El precio es el
 // actual del insumo, no el del día del pedido.
@@ -85,7 +88,7 @@ export async function GET(req) {
             const chunk = requestIds.slice(i, i + 200);
             const part = await fetchAll(
                 'supply_request_items',
-                'request_id, cantidad, eliminado, supplies:supply_id(precio)',
+                'request_id, cantidad, cantidad_faltante, eliminado, supplies:supply_id(precio)',
                 (q) => q.in('request_id', chunk).order('id', { ascending: true }),
             );
             items.push(...part);
@@ -112,7 +115,7 @@ export async function GET(req) {
             if (!req) continue;
             if (monthFilter && req.mes !== monthFilter) continue;
             const precio = Number(it.supplies?.precio) || 0;
-            const cant = Number(it.cantidad) || 0;
+            const cant = cantidadRecibida(it);
             const sub = precio * cant;
             if (sub <= 0) continue;
 
