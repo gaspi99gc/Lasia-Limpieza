@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import SearchableSelect from '@/components/SearchableSelect';
+import FaltoInput from '@/components/FaltoInput';
 import { formatArgentinaDateTime, getArgentinaDateStamp, parseAppDate } from '@/lib/datetime';
 import { getSessionUser } from '@/lib/session';
 import { useServices } from '@/hooks/queries/useServices';
 import { apiFetch } from '@/lib/api';
 import { notify } from '@/lib/toast';
 import { downloadWorkbook } from '@/lib/xlsx-download';
+import { contarFaltantes } from '@/lib/faltantes';
 
 const REQUEST_STATUS_OPTIONS = [
     { value: 'activos', label: 'Activos' },
@@ -54,10 +56,6 @@ function getStatusBadgeClass(status) {
 }
 
 /** Insumos de un pedido con faltante anotado (sin contar los eliminados). */
-function contarFaltantes(items) {
-    return (items || []).filter((it) => !it.eliminado && Number(it.cantidad_faltante) > 0).length;
-}
-
 function buildRequestsExportRows(requests) {
     return requests.flatMap((request) => {
         const baseRow = {
@@ -833,8 +831,10 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
                     faltante_por: updated.faltante_por,
                     faltante_at: updated.faltante_at }
                 : it));
+            return true;
         } catch (e) {
             setError(e.message);
+            return false;
         } finally {
             setFaltoGuardando(prev => {
                 const next = new Set(prev);
@@ -1065,15 +1065,14 @@ const fmtCantidad = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDi
 
 function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltante, faltoGuardando = false, readOnly = false, showFaltante = false, canFaltante = false }) {
     const [draftQty, setDraftQty] = useState(String(item.cantidad));
-    // Sincronizar si la prop cambia externamente.
-    useEffect(() => { setDraftQty(String(item.cantidad)); }, [item.cantidad]);
-
-    const faltoGuardado = item.cantidad_faltante != null ? String(item.cantidad_faltante) : '';
-    const [draftFalto, setDraftFalto] = useState(faltoGuardado);
-    useEffect(() => { setDraftFalto(faltoGuardado); }, [faltoGuardado]);
+    // Sincronizar si la prop cambia externamente (ajuste en el render, sin efecto).
+    const [cantidadBase, setCantidadBase] = useState(item.cantidad);
+    if (cantidadBase !== item.cantidad) {
+        setCantidadBase(item.cantidad);
+        setDraftQty(String(item.cantidad));
+    }
 
     const dirty = String(draftQty) !== String(item.cantidad);
-    const faltoDirty = draftFalto.trim().replace(',', '.') !== faltoGuardado;
     const rowDeleted = item.eliminado;
     const falto = !rowDeleted && Number(item.cantidad_faltante) > 0;
 
@@ -1140,23 +1139,12 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltan
             {/* Faltó: cuánto no entregó el proveedor (vacío = llegó todo) */}
             {showFaltante && (
                 canFaltante && !rowDeleted ? (
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="—"
-                        value={draftFalto}
-                        onChange={e => setDraftFalto(e.target.value.replace(/[^\d.,]/g, ''))}
-                        onBlur={() => faltoDirty && onFaltante(item, draftFalto)}
-                        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                        disabled={disabled || faltoGuardando}
-                        aria-label={`Cuánto faltó de ${item.nombre}`}
-                        title="Cuánto no entregó el proveedor. Vacío = llegó todo."
-                        style={{
-                            ...inputStyle, width: COL_FALTO,
-                            borderColor: falto ? '#FCA5A5' : 'var(--border-color)',
-                            color: falto ? 'var(--falto-fg)' : 'var(--text-main)',
-                            fontWeight: falto ? 700 : 400,
-                        }}
+                    <FaltoInput
+                        item={item}
+                        onSave={onFaltante}
+                        saving={faltoGuardando}
+                        disabled={disabled}
+                        width={COL_FALTO}
                     />
                 ) : (
                     <span style={{ width: COL_FALTO, textAlign: 'center', fontSize: '0.85rem', fontWeight: falto ? 700 : 400, color: falto ? 'var(--falto-fg)' : 'var(--text-muted)' }}>

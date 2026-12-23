@@ -1,6 +1,6 @@
 // Faltantes de los pedidos de insumos: lo que el proveedor no entregó.
-// Compras anota cuánto faltó de cada insumo, saca el informe por proveedor y
-// con eso gestiona el descuento en la factura. El KPI de gasto resta lo que
+// Compras anota cuánto faltó de cada insumo, saca el informe por servicio y
+// con eso gestiona el descuento en la factura de cada servicio. El KPI de gasto resta lo que
 // faltó, porque no se paga (decisión del 2026-12-23).
 //
 // Sin imports: lo usan las rutas de la API y los tests.
@@ -32,16 +32,40 @@ export function cantidadRecibida(item) {
     return Math.max(0, cantidad - falto);
 }
 
-/** Cantidad de faltantes y monto por proveedor, el de más monto primero. */
-export function totalesPorProveedor(filas) {
+/** Cantidad de faltantes y monto por servicio, en orden alfabético. */
+export function totalesPorServicio(filas) {
     const acc = new Map();
     for (const f of filas) {
-        const t = acc.get(f.proveedor) || { proveedor: f.proveedor, faltantes: 0, monto: 0 };
+        const t = acc.get(f.servicio) || { servicio: f.servicio, faltantes: 0, monto: 0 };
         t.faltantes += 1;
         t.monto += Number(f.monto) || 0;
-        acc.set(f.proveedor, t);
+        acc.set(f.servicio, t);
     }
-    return [...acc.values()].sort((a, b) => b.monto - a.monto);
+    return [...acc.values()].sort((a, b) => a.servicio.localeCompare(b.servicio, 'es'));
+}
+
+/** Insumos de un pedido con faltante anotado (los eliminados no cuentan). */
+export function contarFaltantes(items) {
+    return (items || []).filter((it) => !it.eliminado && Number(it.cantidad_faltante) > 0).length;
+}
+
+const normalizar = (texto) => String(texto || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * Pedidos de la pestaña Registrar: solo los ya enviados al proveedor (o
+ * cerrados), porque antes no hay entrega. La búsqueda encuentra el número de
+ * pedido por cómo empieza (con o sin #) o cualquier parte del servicio, sin
+ * mayúsculas ni tildes. Respeta el orden en que llegan.
+ */
+export function pedidosParaRegistrar(pedidos, busqueda) {
+    const enviados = (pedidos || []).filter((p) => p.status && p.status !== 'pendiente');
+    const q = normalizar(busqueda).replace(/^#/, '');
+    if (!q) return enviados;
+    const esNumero = /^\d+$/.test(q);
+    return enviados.filter((p) =>
+        (esNumero && String(p.id).startsWith(q))
+        || normalizar(p.service_name).includes(q));
 }
 
 /**

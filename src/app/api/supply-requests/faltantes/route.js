@@ -1,12 +1,13 @@
 import { supabase } from '@/lib/db';
-import { rangoArgentinaUTC, totalesPorProveedor } from '@/lib/faltantes';
+import { rangoArgentinaUTC, totalesPorServicio } from '@/lib/faltantes';
 
 export const runtime = 'nodejs';
 
 // Informe de faltantes: lo que el proveedor no entregó, por fechas de carga del
-// pedido (hora argentina, como los remitos) y, si se elige, un proveedor. El
-// proveedor sale de cada insumo. El monto usa el precio actual del catálogo: es
-// de referencia, el que vale es el de la factura. Los insumos eliminados no van.
+// pedido (hora argentina, como los remitos), ordenado y sumado por servicio,
+// porque el descuento se hace en la factura de cada servicio. El proveedor sale
+// de cada insumo. El monto usa el precio actual del catálogo: es de referencia,
+// el que vale es el de la factura. Los insumos eliminados no van.
 
 const PAGE = 1000;
 const TANDA = 200;
@@ -17,7 +18,6 @@ export async function GET(req) {
         const { searchParams } = new URL(req.url);
         const dateFrom = searchParams.get('date_from');
         const dateTo = searchParams.get('date_to');
-        const providerId = searchParams.get('provider_id');
 
         if (!FECHA.test(dateFrom || '') || !FECHA.test(dateTo || '')) {
             return Response.json({ error: 'Faltan las fechas (desde y hasta).' }, { status: 400 });
@@ -64,14 +64,11 @@ export async function GET(req) {
             }
         }
 
-        const conProveedor = providerId
-            ? items.filter((it) => String(it.supplies?.provider_id) === String(providerId))
-            : items;
-        if (conProveedor.length === 0) return Response.json({ dateFrom, dateTo, filas: [], totales: [] });
+        if (items.length === 0) return Response.json({ dateFrom, dateTo, filas: [], totales: [] });
 
         // 3) Nombres de servicios y proveedores
         const pedidoPorId = new Map(pedidos.map((p) => [p.id, p]));
-        const serviceIds = [...new Set(conProveedor.map((it) => pedidoPorId.get(it.request_id)?.service_id).filter(Boolean))];
+        const serviceIds = [...new Set(items.map((it) => pedidoPorId.get(it.request_id)?.service_id).filter(Boolean))];
         const [servRes, provRes] = await Promise.all([
             supabase.from('services').select('id, name').in('id', serviceIds),
             supabase.from('providers').select('id, name'),
@@ -81,7 +78,7 @@ export async function GET(req) {
         const servicio = new Map((servRes.data || []).map((s) => [s.id, s.name]));
         const proveedor = new Map((provRes.data || []).map((p) => [p.id, p.name]));
 
-        const filas = conProveedor.map((it) => {
+        const filas = items.map((it) => {
             const pedido = pedidoPorId.get(it.request_id);
             const cantidad = Number(it.cantidad) || 0;
             // Si después bajaron la cantidad por debajo de lo anotado, cuenta lo pedido.
@@ -104,12 +101,12 @@ export async function GET(req) {
                 anotado_at: it.faltante_at || null,
             };
         }).sort((a, b) =>
-            a.proveedor.localeCompare(b.proveedor, 'es')
+            a.servicio.localeCompare(b.servicio, 'es')
             || String(a.fecha).localeCompare(String(b.fecha))
             || a.request_id - b.request_id
             || a.insumo.localeCompare(b.insumo, 'es'));
 
-        return Response.json({ dateFrom, dateTo, filas, totales: totalesPorProveedor(filas) });
+        return Response.json({ dateFrom, dateTo, filas, totales: totalesPorServicio(filas) });
     } catch (error) {
         console.error('Error informe de faltantes:', error);
         return Response.json({ error: String(error?.message || error) }, { status: 500 });

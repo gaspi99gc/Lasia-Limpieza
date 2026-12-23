@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    validarFaltante, cantidadRecibida, totalesPorProveedor, rangoArgentinaUTC,
+    validarFaltante, cantidadRecibida, totalesPorServicio, rangoArgentinaUTC,
+    contarFaltantes, pedidosParaRegistrar,
 } from '../src/lib/faltantes.js';
 
 test('vacío, cero o nada borra el faltante (llegó todo)', () => {
@@ -40,16 +41,58 @@ test('si después bajaron la cantidad por debajo del faltante, lo recibido es 0 
     assert.equal(cantidadRecibida({ cantidad: 3, cantidad_faltante: 5 }), 0);
 });
 
-test('totales por proveedor: cuenta los faltantes y suma el monto, el mayor primero', () => {
+test('totales por servicio: cuenta los faltantes y suma el monto, en orden alfabético', () => {
     const filas = [
-        { proveedor: 'HENSE', monto: 100 },
-        { proveedor: 'LIMPOS', monto: 500 },
-        { proveedor: 'HENSE', monto: 50 },
+        { servicio: 'YATAY 535', monto: 100 },
+        { servicio: 'ALSINA 20', monto: 500 },
+        { servicio: 'YATAY 535', monto: 50 },
     ];
-    assert.deepEqual(totalesPorProveedor(filas), [
-        { proveedor: 'LIMPOS', faltantes: 1, monto: 500 },
-        { proveedor: 'HENSE', faltantes: 2, monto: 150 },
+    assert.deepEqual(totalesPorServicio(filas), [
+        { servicio: 'ALSINA 20', faltantes: 1, monto: 500 },
+        { servicio: 'YATAY 535', faltantes: 2, monto: 150 },
     ]);
+});
+
+test('contar faltantes: solo insumos no eliminados con algo anotado', () => {
+    assert.equal(contarFaltantes([
+        { cantidad_faltante: 2 },
+        { cantidad_faltante: null },
+        { cantidad_faltante: 1, eliminado: true },
+        { cantidad_faltante: 0.5 },
+    ]), 2);
+    assert.equal(contarFaltantes(undefined), 0);
+});
+
+const PEDIDOS = [
+    { id: 879, status: 'revisado', service_name: 'CONS. PROPIETARIOS YATAY 535' },
+    { id: 878, status: 'pendiente', service_name: 'OFICINA CENTRAL' },
+    { id: 877, status: 'cerrado', service_name: 'JOSÉ HERNÁNDEZ 1200' },
+    { id: 870, status: 'revisado', service_name: 'ALSINA 20' },
+    { id: 187, status: 'cerrado', service_name: 'DEPOSITO NORTE' },
+];
+const ids = (lista) => lista.map((p) => p.id);
+
+test('registrar: los pedidos que todavía no se enviaron al proveedor no aparecen', () => {
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, '')), [879, 877, 870, 187]);
+});
+
+test('registrar: el número de pedido busca por cómo empieza, con o sin #', () => {
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, '877')), [877]);
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, '#877')), [877]);
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, '87')), [879, 877, 870]);
+});
+
+test('registrar: busca el servicio sin importar mayúsculas ni tildes', () => {
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, 'yatay')), [879]);
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, 'jose hernandez')), [877]);
+});
+
+test('registrar: números que están en el nombre del servicio también encuentran', () => {
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, '535')), [879]);
+});
+
+test('registrar: un pedido pendiente no aparece aunque se lo busque', () => {
+    assert.deepEqual(ids(pedidosParaRegistrar(PEDIDOS, '878')), []);
 });
 
 test('el rango de fechas cubre los días enteros en hora argentina', () => {
