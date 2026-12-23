@@ -1,4 +1,7 @@
 import { supabase } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/authCookie';
+import { puedeBorrarEvento } from '@/lib/permisos-api';
+import { quienEs } from '@/lib/quien-es';
 
 export const runtime = 'nodejs';
 
@@ -6,10 +9,9 @@ export const runtime = 'nodejs';
 export async function DELETE(req, { params }) {
     try {
         const { id } = await params;
-        const { searchParams } = new URL(req.url);
-        const userRol = searchParams.get('user_rol');
-        const userId = searchParams.get('user_id');
-        const userNombre = searchParams.get('user_nombre');
+        // Quién borra sale de la sesión firmada. Antes el rol venía en la URL y
+        // alcanzaba con escribir user_rol=admin.
+        const session = await getSessionFromRequest(req);
 
         if (!id) {
             return Response.json({ error: 'Falta el id.' }, { status: 400 });
@@ -26,9 +28,7 @@ export async function DELETE(req, { params }) {
             return Response.json({ error: 'Evento no encontrado.' }, { status: 404 });
         }
 
-        const esAdminORrhh = userRol === 'admin' || userRol === 'rrhh';
-        const esPropio = userId && existing.creado_por_id === userId;
-        if (!esAdminORrhh && !esPropio) {
+        if (!puedeBorrarEvento(session, existing.creado_por_id)) {
             return Response.json({ error: 'No tenés permiso para borrar este evento.' }, { status: 403 });
         }
 
@@ -38,8 +38,8 @@ export async function DELETE(req, { params }) {
                 eliminado: true,
                 updated_at: new Date().toISOString(),
                 // Trazabilidad: quién y cuándo borró (soft delete, el evento sigue en la base).
-                eliminado_por_id: userId || null,
-                eliminado_por_nombre: userNombre || null,
+                eliminado_por_id: session.appUserId || null,
+                eliminado_por_nombre: await quienEs(session),
                 eliminado_at: new Date().toISOString(),
             })
             .eq('id', id);

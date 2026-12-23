@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSessionFromRequest } from '@/lib/authCookie';
 import { cronAutorizado } from '@/lib/cronAuth';
-// Solo los roles: vencimientos.js usa BroadcastChannel y el Edge Runtime no
-// lo acepta (el build de Vercel con Turbopack falla).
-import { ROLES_VER } from '@/lib/vencimientos-roles';
+// Qué rol entra a cada ruta de la API: está todo ahí, con sus tests.
+import { puedeUsarApi } from '@/lib/permisos-api';
 
 // Únicas rutas de API que pueden responder sin sesión: las que sirven para
 // obtenerla. Todo lo demás exige una cookie firmada válida.
@@ -13,55 +12,6 @@ const PUBLIC_API_ROUTES = new Set([
     '/api/auth/webauthn/auth-options',
     '/api/auth/webauthn/auth-verify',
 ]);
-
-// Las restricciones por rol existían solo para las pantallas: la API no las
-// aplicaba, así que un supervisor logueado podía pedir /api/app-users y sacar
-// el listado de cuentas. Estas reglas replican, para la API, el permiso de la
-// pantalla que hoy consume cada ruta:
-//   /api/app-users          <- solo /usuarios (admin)
-//   /api/licenses           <- HRSection, dentro de /rrhh
-//   /api/employee-documents <- HRSection, dentro de /rrhh
-const RRHH_ROLES = ['admin', 'jefe_operativo', 'rrhh', 'direccion', 'operaciones'];
-// Los casos legales son datos sensibles de personas: los ve solo quien los
-// gestiona. Operaciones queda afuera (no tiene la pestaña ni le corresponde).
-const LEGALES_ROLES = ['admin', 'jefe_operativo', 'rrhh', 'direccion'];
-const API_ROLE_RULES = [
-    { prefix: '/api/app-users', roles: ['admin'] },
-    { prefix: '/api/licenses', roles: RRHH_ROLES },
-    { prefix: '/api/employee-documents', roles: RRHH_ROLES },
-    { prefix: '/api/legal-cases', roles: LEGALES_ROLES },
-    // El operativo de operarios: los mismos roles de gestion que RRHH lo leen;
-    // la importacion la restringe la propia ruta a operaciones/admin.
-    { prefix: '/api/operativo', roles: RRHH_ROLES },
-    // Uniformes: los carga RRHH y los consulta direccion (que ademas edita los
-    // precios). Los supervisores NO entran: son a quien se asigna el uniforme,
-    // no quienes lo cargan.
-    { prefix: '/api/uniformes', roles: ['admin', 'rrhh', 'direccion'] },
-    // Vacaciones por antiguedad: datos de legajo, los mismos que ven la nomina.
-    // Operaciones y la jefa operativa solo consultan; la carga la restringe la
-    // propia ruta a admin/rrhh.
-    { prefix: '/api/vacaciones', roles: ['admin', 'rrhh', 'direccion', 'operaciones', 'jefe_operativo'] },
-    // Altas de banco: es un tramite administrativo de RRHH. Direccion queda
-    // afuera, igual que Documentacion faltante: son pendientes internos.
-    { prefix: '/api/altas-banco', roles: ['admin', 'rrhh'] },
-    // Trabajos programados: los carga Operaciones y los ve el supervisor del
-    // servicio, que es quien va a estar ese dia. La ruta restringe la escritura
-    // a operaciones/admin por su cuenta.
-    { prefix: '/api/trabajos-programados', roles: ['admin', 'operaciones', 'rrhh', 'jefe_operativo', 'supervisor'] },
-    // Documentacion mensual (ex Vencimientos): la ven admin, RRHH, Operaciones
-    // y la jefa operativa, que arman la nomina. Cada ruta corta por su cuenta
-    // la escritura: crear, editar, "Hecho" y borrar es solo de admin y RRHH.
-    { prefix: '/api/vencimientos', roles: ROLES_VER },
-    // Clientes (2026-12-02): los contactos que maneja Compras. La jefa
-    // operativa, Operaciones y RRHH (2026-12-09) los consultan; la ruta corta
-    // la escritura a admin y Compras. El detalle del servicio muestra el
-    // cliente a todos por /api/services/[id], no por acá.
-    { prefix: '/api/clients', roles: ['admin', 'purchases', 'jefe_operativo', 'operaciones', 'rrhh'] },
-    // Novedades mensuales (2026-12): lo que se factura fuera del abono. Lo
-    // factura el director, asi que lo ve Direccion (y admin). Solo lectura:
-    // la ruta no tiene nada mas que GET.
-    { prefix: '/api/novedades', roles: ['admin', 'direccion'] },
-];
 
 // Rutas donde el rol "direccion", que por lo demás es de solo lectura, sí puede
 // escribir. Los casos legales los gestiona el jefe en persona, así que necesita
@@ -89,13 +39,6 @@ function isDireccionWritable(pathname) {
     return DIRECCION_WRITABLE_PREFIXES.some(
         (p) => pathname === p || pathname.startsWith(p + '/')
     );
-}
-
-function apiRoleDenied(pathname, role) {
-    const rule = API_ROLE_RULES.find(
-        (r) => pathname === r.prefix || pathname.startsWith(r.prefix + '/')
-    );
-    return rule ? !rule.roles.includes(role) : false;
 }
 
 // El atajo de desarrollo entrega sesión sin credenciales; en producción la ruta
@@ -180,9 +123,11 @@ export async function middleware(request) {
             return NextResponse.json({ error: 'Tu sesión venció. Volvé a iniciar sesión.' }, { status: 401 });
         }
 
-        if (apiRoleDenied(pathname, role)) {
+        // Las públicas (login y compañía) no llevan rol. El resto necesita una
+        // regla que lo habilite: sin regla, cerrado.
+        if (!isPublicApi(pathname) && !puedeUsarApi(role, request.method, pathname)) {
             return NextResponse.json(
-                { error: 'No tenés permiso para acceder a estos datos.' },
+                { error: 'No tenés permiso para hacer esto con tu usuario.' },
                 { status: 403 }
             );
         }
