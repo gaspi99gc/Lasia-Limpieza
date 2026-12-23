@@ -148,8 +148,8 @@ function PedidoDrawer({ request, onClose, onMarkComplete, saving }) {
                             {(request.items || []).map(item => (
                                 <div key={item.id} style={{
                                     borderRadius: '10px', padding: '0.7rem 0.9rem',
-                                    background: faltoDe(item) ? '#FEF2F2' : 'var(--color-muted-surface)',
-                                    border: `1px solid ${faltoDe(item) ? '#FECACA' : 'var(--border-color)'}`,
+                                    background: faltoDe(item) ? 'var(--falto-bg)' : 'var(--color-muted-surface)',
+                                    border: `1px solid ${faltoDe(item) ? 'var(--falto-border)' : 'var(--border-color)'}`,
                                 }}>
                                     {/* Fila 1: nombre + badges */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
@@ -157,7 +157,7 @@ function PedidoDrawer({ request, onClose, onMarkComplete, saving }) {
                                             {item.nombre || 'Insumo'}
                                         </span>
                                         {faltoDe(item) > 0 && (
-                                            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTÓ {fmtCant(faltoDe(item))}</span>
+                                            <span style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--falto-fg)', border: '1px solid var(--falto-border)', background: 'var(--falto-chip-bg)', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTÓ {fmtCant(faltoDe(item))}</span>
                                         )}
                                         {item.agregado && (
                                             <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#047857', border: '1px solid #A7F3D0', background: '#ECFDF5', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>AGREGADO</span>

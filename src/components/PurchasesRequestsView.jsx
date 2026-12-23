@@ -592,7 +592,7 @@ export default function PurchasesRequestsView({
                                         <td data-label="Insumos">
                                             <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>{getItemsSummary(request)}</span>
                                             {contarFaltantes(request.items) > 0 && (
-                                                <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#B91C1C' }}>
+                                                <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--falto-fg)' }}>
                                                     {contarFaltantes(request.items)} con faltante
                                                 </span>
                                             )}
@@ -1083,13 +1083,13 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltan
         <div style={{
             display: 'flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.6rem 1rem',
-            background: rowDeleted || falto ? '#FEF2F2' : 'transparent',
+            background: rowDeleted || falto ? 'var(--falto-bg)' : 'transparent',
             borderBottom: isLast ? 'none' : '1px solid var(--border-color)',
             opacity: rowDeleted ? 0.7 : 1,
         }}>
             <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '0.875rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    <span style={{ textDecoration: rowDeleted ? 'line-through' : 'none', color: rowDeleted ? '#B91C1C' : 'inherit' }}>
+                    <span style={{ textDecoration: rowDeleted ? 'line-through' : 'none', color: rowDeleted ? 'var(--falto-fg)' : 'inherit' }}>
                         {item.nombre}
                     </span>
                     {item.agregado && (
@@ -1107,13 +1107,13 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltan
                     {falto && (
                         <span
                             title={`Anotado${item.faltante_por ? ' por ' + item.faltante_por : ''}${item.faltante_at ? ' el ' + formatArgentinaDateTime(item.faltante_at) : ''}`}
-                            style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: 'help' }}
+                            style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--falto-fg)', border: '1px solid var(--falto-border)', background: 'var(--falto-chip-bg)', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: 'help' }}
                         >FALTÓ {fmtCantidad(item.cantidad_faltante)}</span>
                     )}
                     {rowDeleted && (
                         <span
                             title={`Eliminado${item.eliminado_por ? ' por ' + item.eliminado_por : ''}${item.eliminado_at ? ' el ' + formatArgentinaDateTime(item.eliminado_at) : ''}`}
-                            style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: 'help' }}
+                            style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--falto-fg)', border: '1px solid var(--falto-border)', background: 'var(--falto-chip-bg)', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: 'help' }}
                         >ELIMINADO</span>
                     )}
                 </div>
@@ -1122,7 +1122,7 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltan
 
             {/* Cantidad */}
             {readOnly || rowDeleted ? (
-                <span style={{ width: COL_CANTIDAD, textAlign: 'center', fontWeight: 600, fontSize: '0.85rem', textDecoration: rowDeleted ? 'line-through' : 'none', color: rowDeleted ? '#B91C1C' : 'inherit' }}>{item.cantidad}</span>
+                <span style={{ width: COL_CANTIDAD, textAlign: 'center', fontWeight: 600, fontSize: '0.85rem', textDecoration: rowDeleted ? 'line-through' : 'none', color: rowDeleted ? 'var(--falto-fg)' : 'inherit' }}>{item.cantidad}</span>
             ) : (
                 <input
                     type="number"
@@ -1154,12 +1154,12 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltan
                         style={{
                             ...inputStyle, width: COL_FALTO,
                             borderColor: falto ? '#FCA5A5' : 'var(--border-color)',
-                            color: falto ? '#B91C1C' : 'var(--text-main)',
+                            color: falto ? 'var(--falto-fg)' : 'var(--text-main)',
                             fontWeight: falto ? 700 : 400,
                         }}
                     />
                 ) : (
-                    <span style={{ width: COL_FALTO, textAlign: 'center', fontSize: '0.85rem', fontWeight: falto ? 700 : 400, color: falto ? '#B91C1C' : 'var(--text-muted)' }}>
+                    <span style={{ width: COL_FALTO, textAlign: 'center', fontSize: '0.85rem', fontWeight: falto ? 700 : 400, color: falto ? 'var(--falto-fg)' : 'var(--text-muted)' }}>
                         {falto ? fmtCantidad(item.cantidad_faltante) : '—'}
                     </span>
                 )

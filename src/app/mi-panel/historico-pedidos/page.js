@@ -196,7 +196,7 @@ export default function HistoricoPedidosPage() {
                                     <div key={item.id ?? i} style={{
                                         display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem',
                                         padding: '0.6rem 1rem',
-                                        background: Number(item.cantidad_faltante) > 0 ? '#FEF2F2' : 'transparent',
+                                        background: Number(item.cantidad_faltante) > 0 ? 'var(--falto-bg)' : 'transparent',
                                         borderBottom: i < viewingRequest.items.length - 1 ? '1px solid var(--border-color)' : 'none',
                                     }}>
                                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -204,7 +204,7 @@ export default function HistoricoPedidosPage() {
                                                 <span>{item.nombre}</span>
                                                 {/* Lo que el proveedor no entregó; lo anota Compras. */}
                                                 {Number(item.cantidad_faltante) > 0 && (
-                                                    <span title="El proveedor no lo entregó" style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTÓ {Number(item.cantidad_faltante).toLocaleString('es-AR', { maximumFractionDigits: 2 })}</span>
+                                                    <span title="El proveedor no lo entregó" style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--falto-fg)', border: '1px solid var(--falto-border)', background: 'var(--falto-chip-bg)', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTÓ {Number(item.cantidad_faltante).toLocaleString('es-AR', { maximumFractionDigits: 2 })}</span>
                                                 )}
                                                 {item.agregado && (
                                                     <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#047857', border: '1px solid #A7F3D0', background: '#ECFDF5', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>AGREGADO</span>

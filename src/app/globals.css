@@ -7560,3 +7560,17 @@ button.quincenas-resumen__q:focus-visible {
   .relev-quedan-label { display: block; }
   .relev-pedidos li.con-estado { grid-template-columns: 4.9rem minmax(0, 1fr); }
 }
+
+/* Faltantes de pedidos (2026-12-23): rojo de "Faltó" que se lee en los dos temas. */
+:root {
+  --falto-bg: #FEF2F2;
+  --falto-fg: #B91C1C;
+  --falto-border: #FECACA;
+  --falto-chip-bg: #FFFFFF;
+}
+[data-theme='dark'] {
+  --falto-bg: rgba(248, 113, 113, 0.10);
+  --falto-fg: #F87171;
+  --falto-border: rgba(248, 113, 113, 0.35);
+  --falto-chip-bg: rgba(248, 113, 113, 0.12);
+}
