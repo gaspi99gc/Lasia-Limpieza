@@ -44,6 +44,34 @@ export function totalesPorServicio(filas) {
     return [...acc.values()].sort((a, b) => a.servicio.localeCompare(b.servicio, 'es'));
 }
 
+/**
+ * Primera hoja del Excel, para que Compras lo pase a limpio: cada servicio
+ * con su encabezado, sus insumos, el subtotal y una fila en blanco; al final
+ * el total. 'fecha' formatea la fecha del pedido.
+ */
+export function hojaExcelPorServicio(filas, fecha = (f) => f || '') {
+    const porServicio = new Map();
+    for (const f of filas) {
+        if (!porServicio.has(f.servicio)) porServicio.set(f.servicio, []);
+        porServicio.get(f.servicio).push(f);
+    }
+    const vacias = ['', '', '', '', '', '', ''];
+    const hoja = [];
+    let total = 0;
+    for (const t of totalesPorServicio(filas)) {
+        hoja.push([t.servicio]);
+        hoja.push(['Pedido', 'Fecha', 'Insumo', 'Unidad', 'Proveedor', 'Cantidad pedida', 'Faltó', 'Precio unitario', 'Monto']);
+        for (const f of porServicio.get(t.servicio)) {
+            hoja.push([f.request_id, fecha(f.fecha), f.insumo, f.unidad, f.proveedor, f.pedido, f.falto, f.precio || '', f.monto]);
+        }
+        hoja.push([...vacias, 'Subtotal', t.monto]);
+        hoja.push([]);
+        total += t.monto;
+    }
+    hoja.push([...vacias, 'TOTAL', total]);
+    return hoja;
+}
+
 /** Insumos de un pedido con faltante anotado (los eliminados no cuentan). */
 export function contarFaltantes(items) {
     return (items || []).filter((it) => !it.eliminado && Number(it.cantidad_faltante) > 0).length;

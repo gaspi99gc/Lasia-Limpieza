@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     validarFaltante, cantidadRecibida, totalesPorServicio, rangoArgentinaUTC,
-    contarFaltantes, pedidosParaRegistrar,
+    contarFaltantes, pedidosParaRegistrar, hojaExcelPorServicio,
 } from '../src/lib/faltantes.js';
 
 test('vacío, cero o nada borra el faltante (llegó todo)', () => {
@@ -110,4 +110,27 @@ test('un pedido cargado a las 23:30 del último día entra en el rango', () => {
 
 test('el rango cruza fin de mes y de año', () => {
     assert.equal(rangoArgentinaUTC('2026-12-20', '2026-12-31').end, '2027-01-01T03:00:00.000Z');
+});
+
+test('excel por servicio: cada servicio con su detalle y subtotal, y el total al final', () => {
+    const filas = [
+        { servicio: 'YATAY 535', request_id: 880, fecha: '2026-12-21', insumo: 'TRAPO', unidad: 'UN', proveedor: 'PROV B', pedido: 10, falto: 1, precio: 0, monto: 0 },
+        { servicio: 'ALSINA 20', request_id: 877, fecha: '2026-12-20', insumo: 'LAVANDINA', unidad: 'BIDON', proveedor: 'PROV A', pedido: 4, falto: 2, precio: 250, monto: 500 },
+        { servicio: 'YATAY 535', request_id: 881, fecha: '2026-12-22', insumo: 'GUANTES', unidad: 'PAR', proveedor: 'PROV B', pedido: 6, falto: 3, precio: 50, monto: 150 },
+    ];
+    const enc = ['Pedido', 'Fecha', 'Insumo', 'Unidad', 'Proveedor', 'Cantidad pedida', 'Faltó', 'Precio unitario', 'Monto'];
+    assert.deepEqual(hojaExcelPorServicio(filas, (f) => `F${f}`), [
+        ['ALSINA 20'],
+        enc,
+        [877, 'F2026-12-20', 'LAVANDINA', 'BIDON', 'PROV A', 4, 2, 250, 500],
+        ['', '', '', '', '', '', '', 'Subtotal', 500],
+        [],
+        ['YATAY 535'],
+        enc,
+        [880, 'F2026-12-21', 'TRAPO', 'UN', 'PROV B', 10, 1, '', 0],
+        [881, 'F2026-12-22', 'GUANTES', 'PAR', 'PROV B', 6, 3, 50, 150],
+        ['', '', '', '', '', '', '', 'Subtotal', 150],
+        [],
+        ['', '', '', '', '', '', '', 'TOTAL', 650],
+    ]);
 });
