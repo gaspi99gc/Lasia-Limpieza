@@ -90,6 +90,8 @@ const REGLAS = [
 
     // --- Pedidos de insumos (el técnico es quien los entrega) ---
     { ruta: '/api/supply-requests/ultimo', GET: [...COMPRAS, 'supervisor'], escribir: [] },
+    // Informe de faltantes: con eso Compras descuenta en la factura del proveedor.
+    { ruta: '/api/supply-requests/faltantes', GET: COMPRAS, escribir: [] },
     // PATCH = cambiar cantidad o anotar lo que faltó: solo Compras (el faltante
     // era del técnico, que nunca lo usó; desde 2026-12-23 lo anota Compras).
     { ruta: '/api/supply-requests/items', PATCH: COMPRAS, escribir: [...COMPRAS, 'supervisor'], GET: [] },
