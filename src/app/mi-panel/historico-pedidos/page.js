@@ -196,16 +196,15 @@ export default function HistoricoPedidosPage() {
                                     <div key={item.id ?? i} style={{
                                         display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem',
                                         padding: '0.6rem 1rem',
-                                        background: item.faltante ? '#FEF2F2' : 'transparent',
+                                        background: Number(item.cantidad_faltante) > 0 ? '#FEF2F2' : 'transparent',
                                         borderBottom: i < viewingRequest.items.length - 1 ? '1px solid var(--border-color)' : 'none',
                                     }}>
                                         <div style={{ flex: 1, minWidth: 0 }}>
                                             <div style={{ fontSize: '0.875rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                                <span style={{ textDecoration: item.faltante ? 'line-through' : 'none', color: item.faltante ? '#B91C1C' : 'inherit' }}>
-                                                    {item.nombre}
-                                                </span>
-                                                {item.faltante && (
-                                                    <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTANTE</span>
+                                                <span>{item.nombre}</span>
+                                                {/* Lo que el proveedor no entregó; lo anota Compras. */}
+                                                {Number(item.cantidad_faltante) > 0 && (
+                                                    <span title="El proveedor no lo entregó" style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>FALTÓ {Number(item.cantidad_faltante).toLocaleString('es-AR', { maximumFractionDigits: 2 })}</span>
                                                 )}
                                                 {item.agregado && (
                                                     <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#047857', border: '1px solid #A7F3D0', background: '#ECFDF5', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>AGREGADO</span>
