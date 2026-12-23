@@ -53,41 +53,9 @@ function getStatusBadgeClass(status) {
     return 'badge-warning';
 }
 
-function escapeHtml(value) {
-    return value
-        ?.toString()
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;') || '';
-}
-
-function getStatusAlertConfig(status) {
-    if (status === 'cerrado') {
-        return {
-            icon: 'success',
-            title: 'Pedido cerrado',
-            iconColor: '#16a34a',
-            confirmButtonColor: '#16a34a',
-        };
-    }
-
-    if (status === 'revisado' || status === 'en_gestion' || status === 'pedido_proveedor' || status === 'recibido') {
-        return {
-            icon: 'question',
-            title: 'Pedido enviado al proveedor',
-            iconColor: '#0ea5e9',
-            confirmButtonColor: '#0ea5e9',
-        };
-    }
-
-    return {
-        icon: 'warning',
-        title: 'Pedido pendiente',
-        iconColor: '#f59e0b',
-        confirmButtonColor: '#f59e0b',
-    };
+/** Insumos de un pedido con faltante anotado (sin contar los eliminados). */
+function contarFaltantes(items) {
+    return (items || []).filter((it) => !it.eliminado && Number(it.cantidad_faltante) > 0).length;
 }
 
 function buildRequestsExportRows(requests) {
@@ -478,57 +446,11 @@ export default function PurchasesRequestsView({
         }
     };
 
-    const handleShowRequestDetail = async (request) => {
-        // En pedidos activos: abrimos el modal de edicion (React, permite cambiar items).
-        if (request.status !== 'cerrado') {
-            setEditingRequest(request);
-            return;
-        }
-        // En pedidos cerrados: solo lectura via SweetAlert.
-        const { default: Swal } = await import('sweetalert2');
-        const summaryItems = Array.isArray(request.items)
-            ? request.items.map((item, idx) => {
-                const base = `${escapeHtml(item.nombre)}: ${escapeHtml(item.cantidad)}`;
-                if (!item.agregado) return base;
-
-                let ficha = '';
-                let badge;
-                if (item.marcado_at) {
-                    const cuando = formatArgentinaDateTime(item.marcado_at);
-                    const quien = item.marcado_por ? ` por ${escapeHtml(item.marcado_por)}` : '';
-                    const fichaId = `ficha-agregado-${idx}`;
-                    badge = `<span onclick="var f=document.getElementById('${fichaId}'); if(f) f.style.display = f.style.display==='none' ? 'block' : 'none';" style="font-size:0.68rem; font-weight:700; color:#047857; border:1px solid #A7F3D0; background:#ECFDF5; border-radius:999px; padding:0.05rem 0.45rem; margin-left:0.3rem; cursor:pointer; user-select:none;" title="Ver detalle">AGREGADO</span>`;
-                    ficha = `<div id="${fichaId}" style="display:none; font-size:0.74rem; color:#B45309; margin-top:0.1rem;">Agregado el ${escapeHtml(cuando)}${quien}</div>`;
-                } else {
-                    badge = `<span style="font-size:0.68rem; font-weight:700; color:#047857; border:1px solid #A7F3D0; background:#ECFDF5; border-radius:999px; padding:0.05rem 0.45rem; margin-left:0.3rem;">AGREGADO</span>`;
-                }
-                return `${base} ${badge}${ficha}`;
-            })
-            : [];
-        const statusLabel = getStatusLabel(request.status);
-        const alertConfig = getStatusAlertConfig(request.status);
-
-        await Swal.fire({
-            title: alertConfig.title,
-            icon: alertConfig.icon,
-            iconColor: alertConfig.iconColor,
-            html: `
-                <div style="text-align:left; display:grid; gap:0.45rem; font-size:0.95rem;">
-                    <div><strong>Pedido:</strong> #${escapeHtml(request.id)}</div>
-                    <div><strong>Estado:</strong> ${escapeHtml(statusLabel)}</div>
-                    <div><strong>Servicio:</strong> ${escapeHtml(request.service_name || 'Sin servicio')}</div>
-                    <div><strong>Insumos:</strong></div>
-                    <ul style="margin:0; padding-left:1.15rem;">
-                        ${summaryItems.length > 0
-                ? summaryItems.map((line) => `<li>${line}</li>`).join('')
-                : '<li>Sin insumos</li>'}
-                    </ul>
-                    <div><strong>Notas:</strong> ${escapeHtml(request.notas || 'Sin notas')}</div>
-                </div>
-            `,
-            confirmButtonText: 'Entendido',
-            confirmButtonColor: alertConfig.confirmButtonColor,
-        });
+    // Todos los pedidos abren el mismo detalle. Los cerrados (antes un cartel de
+    // solo lectura) quedan bloqueados salvo la casilla "Faltó": el faltante a
+    // veces se descubre después de cerrar (2026-12-23).
+    const handleShowRequestDetail = (request) => {
+        setEditingRequest(request);
     };
 
     return (
@@ -669,6 +591,11 @@ export default function PurchasesRequestsView({
                                         <td data-label="Servicio">{request.service_name}</td>
                                         <td data-label="Insumos">
                                             <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>{getItemsSummary(request)}</span>
+                                            {contarFaltantes(request.items) > 0 && (
+                                                <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#B91C1C' }}>
+                                                    {contarFaltantes(request.items)} con faltante
+                                                </span>
+                                            )}
                                             <div style={{ marginTop: '0.3rem' }}>
                                                 <button
                                                     type="button"
@@ -796,6 +723,12 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
     const [notasBusy, setNotasBusy] = useState(false);
 
     const notasCambiaron = notas.trim() !== (request.notas || '').trim();
+    // Cerrado: solo se anota lo que faltó (la API no deja tocar nada más).
+    const closed = request.status === 'cerrado';
+    const locked = readOnly || closed;
+    // "Faltó" recién cuando el pedido salió al proveedor.
+    const showFaltante = request.status !== 'pendiente';
+    const canFaltante = showFaltante && !readOnly;
 
     const guardarNotas = async () => {
         setNotasBusy(true);
@@ -885,6 +818,25 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
         }
     };
 
+    const handleFaltante = async (item, valor) => {
+        setBusy(true);
+        setError('');
+        try {
+            const updated = await callPatch(item.id, { cantidad_faltante: valor, faltante_por: userLabel });
+            onItemsChanged(items => items.map(it => it.id === item.id
+                ? { ...it,
+                    cantidad_faltante: updated.cantidad_faltante,
+                    faltante: updated.faltante,
+                    faltante_por: updated.faltante_por,
+                    faltante_at: updated.faltante_at }
+                : it));
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const handleDelete = async (item) => {
         if (!confirm(`¿Eliminar "${item.nombre}" del pedido?`)) return;
         setBusy(true);
@@ -960,14 +912,22 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '560px', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
-                <h2 style={{ marginBottom: '0.25rem' }}>{readOnly ? 'Pedido' : 'Editar Pedido'} #{request.id}</h2>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
+                <h2 style={{ marginBottom: '0.25rem' }}>{locked ? 'Pedido' : 'Editar Pedido'} #{request.id}</h2>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: closed && canFaltante ? '0.35rem' : '1rem' }}>
                     {request.service_name || 'Sin servicio'} · {request.supervisor_surname}, {request.supervisor_name}
                 </p>
+                {closed && canFaltante && (
+                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
+                        Pedido cerrado: solo se puede anotar lo que faltó.
+                    </p>
+                )}
 
                 <div style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '1rem' }}>
-                    <div style={{ padding: '0.5rem 1rem', background: 'var(--color-muted-surface)', borderBottom: '1px solid var(--border-color)', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Insumo</span><span>Cantidad</span>
+                    <div style={{ padding: '0.5rem 1rem', background: 'var(--color-muted-surface)', borderBottom: '1px solid var(--border-color)', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ flex: 1 }}>Insumo</span>
+                        <span style={{ width: COL_CANTIDAD, textAlign: 'center' }}>Cantidad</span>
+                        {showFaltante && <span style={{ width: COL_FALTO, textAlign: 'center' }} title="Cuánto no entregó el proveedor. Vacío = llegó todo.">Faltó</span>}
+                        {!locked && <span style={{ width: COL_BORRAR }} />}
                     </div>
                     {items.length === 0 ? (
                         <p style={{ padding: '1rem', color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>Este pedido no tiene insumos.</p>
@@ -977,14 +937,17 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
                             item={item}
                             isLast={i === items.length - 1}
                             disabled={busy}
-                            readOnly={readOnly}
+                            readOnly={locked}
+                            showFaltante={showFaltante}
+                            canFaltante={canFaltante}
                             onEdit={handleEditCantidad}
                             onDelete={handleDelete}
+                            onFaltante={handleFaltante}
                         />
                     ))}
                 </div>
 
-                {!readOnly && (
+                {!locked && (
                 <div style={{ border: '1px dashed var(--border-color)', borderRadius: '8px', padding: '0.75rem 1rem', marginBottom: '0.5rem' }}>
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>
                         Agregar un insumo
@@ -1023,7 +986,7 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
                 {/* En solo lectura la nota se muestra tal cual; con permiso de
                     edición se puede corregir o agregar sin depender de que el
                     supervisor la vuelva a escribir. */}
-                {readOnly ? (
+                {locked ? (
                     request.notas?.trim() && (
                         <div style={{ background: 'var(--color-muted-surface)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.75rem 1rem', marginBottom: '0.5rem' }}>
                             <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.35rem' }}>Notas del pedido</div>
@@ -1066,8 +1029,8 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
 
                 {error && <div style={{ color: 'var(--error)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>{error}</div>}
 
-                <div style={{ display: 'flex', justifyContent: readOnly ? 'flex-end' : 'space-between', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
-                    {!readOnly && (
+                <div style={{ display: 'flex', justifyContent: locked ? 'flex-end' : 'space-between', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+                    {!locked && (
                         <button
                             type="button"
                             className="btn"
@@ -1085,19 +1048,34 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
     );
 }
 
-function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, readOnly = false }) {
+// Anchos de las columnas del detalle: la cabecera y las filas usan los mismos.
+const COL_CANTIDAD = '80px';
+const COL_FALTO = '72px';
+const COL_BORRAR = '24px';
+
+const fmtCantidad = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+
+function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltante, readOnly = false, showFaltante = false, canFaltante = false }) {
     const [draftQty, setDraftQty] = useState(String(item.cantidad));
     // Sincronizar si la prop cambia externamente.
     useEffect(() => { setDraftQty(String(item.cantidad)); }, [item.cantidad]);
 
+    const faltoGuardado = item.cantidad_faltante != null ? String(item.cantidad_faltante) : '';
+    const [draftFalto, setDraftFalto] = useState(faltoGuardado);
+    useEffect(() => { setDraftFalto(faltoGuardado); }, [faltoGuardado]);
+
     const dirty = String(draftQty) !== String(item.cantidad);
+    const faltoDirty = draftFalto.trim().replace(',', '.') !== faltoGuardado;
     const rowDeleted = item.eliminado;
+    const falto = !rowDeleted && Number(item.cantidad_faltante) > 0;
+
+    const inputStyle = { padding: '0.35rem 0.5rem', border: '1px solid var(--border-color)', borderRadius: '6px', fontSize: '0.88rem', textAlign: 'center' };
 
     return (
         <div style={{
             display: 'flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.6rem 1rem',
-            background: rowDeleted ? '#FEF2F2' : (item.faltante ? '#FEF2F2' : 'transparent'),
+            background: rowDeleted || falto ? '#FEF2F2' : 'transparent',
             borderBottom: isLast ? 'none' : '1px solid var(--border-color)',
             opacity: rowDeleted ? 0.7 : 1,
         }}>
@@ -1107,13 +1085,22 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, readOnly
                         {item.nombre}
                     </span>
                     {item.agregado && (
-                        <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#047857', border: '1px solid #A7F3D0', background: '#ECFDF5', borderRadius: '999px', padding: '0.1rem 0.45rem' }}>AGREGADO</span>
+                        <span
+                            title={item.marcado_at ? `Agregado el ${formatArgentinaDateTime(item.marcado_at)}${item.marcado_por ? ' por ' + item.marcado_por : ''}` : undefined}
+                            style={{ fontSize: '0.62rem', fontWeight: 700, color: '#047857', border: '1px solid #A7F3D0', background: '#ECFDF5', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: item.marcado_at ? 'help' : 'default' }}
+                        >AGREGADO</span>
                     )}
                     {item.editado_at && !rowDeleted && (
                         <span
                             title={`Cambiado de ${item.cantidad_original ?? '?'} a ${item.cantidad}${item.editado_por ? ' por ' + item.editado_por : ''}${item.editado_at ? ' el ' + formatArgentinaDateTime(item.editado_at) : ''}`}
                             style={{ fontSize: '0.62rem', fontWeight: 700, color: '#92400E', border: '1px solid #FDE68A', background: '#FFFBEB', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: 'help' }}
                         >EDITADO</span>
+                    )}
+                    {falto && (
+                        <span
+                            title={`Anotado${item.faltante_por ? ' por ' + item.faltante_por : ''}${item.faltante_at ? ' el ' + formatArgentinaDateTime(item.faltante_at) : ''}`}
+                            style={{ fontSize: '0.62rem', fontWeight: 700, color: '#B91C1C', border: '1px solid #FECACA', background: '#fff', borderRadius: '999px', padding: '0.1rem 0.45rem', cursor: 'help' }}
+                        >FALTÓ {fmtCantidad(item.cantidad_faltante)}</span>
                     )}
                     {rowDeleted && (
                         <span
@@ -1124,30 +1111,63 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, readOnly
                 </div>
                 {item.unidad && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{item.unidad}</div>}
             </div>
-            {readOnly ? (
-                <span style={{ fontWeight: 600, fontSize: '0.85rem', textDecoration: rowDeleted ? 'line-through' : 'none', color: rowDeleted ? '#B91C1C' : 'inherit' }}>{item.cantidad}</span>
-            ) : !rowDeleted ? (
-                <>
+
+            {/* Cantidad */}
+            {readOnly || rowDeleted ? (
+                <span style={{ width: COL_CANTIDAD, textAlign: 'center', fontWeight: 600, fontSize: '0.85rem', textDecoration: rowDeleted ? 'line-through' : 'none', color: rowDeleted ? '#B91C1C' : 'inherit' }}>{item.cantidad}</span>
+            ) : (
+                <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={draftQty}
+                    onChange={e => setDraftQty(e.target.value)}
+                    onBlur={() => dirty && onEdit(item, draftQty)}
+                    disabled={disabled}
+                    aria-label={`Cantidad de ${item.nombre}`}
+                    style={{ ...inputStyle, width: COL_CANTIDAD }}
+                />
+            )}
+
+            {/* Faltó: cuánto no entregó el proveedor (vacío = llegó todo) */}
+            {showFaltante && (
+                canFaltante && !rowDeleted ? (
                     <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={draftQty}
-                        onChange={e => setDraftQty(e.target.value)}
-                        onBlur={() => dirty && onEdit(item, draftQty)}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="—"
+                        value={draftFalto}
+                        onChange={e => setDraftFalto(e.target.value.replace(/[^\d.,]/g, ''))}
+                        onBlur={() => faltoDirty && onFaltante(item, draftFalto)}
+                        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                         disabled={disabled}
-                        style={{ width: '80px', padding: '0.35rem 0.5rem', border: '1px solid var(--border-color)', borderRadius: '6px', fontSize: '0.88rem', textAlign: 'center' }}
+                        aria-label={`Cuánto faltó de ${item.nombre}`}
+                        title="Cuánto no entregó el proveedor. Vacío = llegó todo."
+                        style={{
+                            ...inputStyle, width: COL_FALTO,
+                            borderColor: falto ? '#FCA5A5' : 'var(--border-color)',
+                            color: falto ? '#B91C1C' : 'var(--text-main)',
+                            fontWeight: falto ? 700 : 400,
+                        }}
                     />
+                ) : (
+                    <span style={{ width: COL_FALTO, textAlign: 'center', fontSize: '0.85rem', fontWeight: falto ? 700 : 400, color: falto ? '#B91C1C' : 'var(--text-muted)' }}>
+                        {falto ? fmtCantidad(item.cantidad_faltante) : '—'}
+                    </span>
+                )
+            )}
+
+            {/* Borrar */}
+            {!readOnly && (
+                rowDeleted ? <span style={{ width: COL_BORRAR }} /> : (
                     <button
                         type="button"
                         onClick={() => onDelete(item)}
                         disabled={disabled}
                         title="Eliminar"
-                        style={{ background: 'transparent', border: 'none', color: '#B91C1C', cursor: 'pointer', fontSize: '1.1rem', padding: '0 0.25rem' }}
+                        style={{ width: COL_BORRAR, background: 'transparent', border: 'none', color: '#B91C1C', cursor: 'pointer', fontSize: '1.1rem', padding: 0 }}
                     >×</button>
-                </>
-            ) : (
-                <span style={{ fontWeight: 600, fontSize: '0.85rem', color: '#B91C1C', textDecoration: 'line-through' }}>{item.cantidad}</span>
+                )
             )}
         </div>
     );
