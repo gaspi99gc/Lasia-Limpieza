@@ -7574,3 +7574,169 @@ button.quincenas-resumen__q:focus-visible {
   --falto-border: rgba(248, 113, 113, 0.35);
   --falto-chip-bg: rgba(248, 113, 113, 0.12);
 }
+
+/* Faltantes: pestañas Registrar e Informe por servicio (2026-12-23). */
+.falt-header { border-bottom: none; padding-bottom: 0.75rem; }
+.agenda-tabs.falt-tabs { padding: 0 1.75rem; margin-bottom: 0; }
+
+.falt-barra {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.75rem 0.85rem;
+}
+.falt-barra .form-group { margin-bottom: 0; }
+.falt-buscar { flex: 1 1 320px; max-width: 460px; }
+.falt-servicio { flex: 1 1 280px; max-width: 420px; }
+.falt-barra-cuenta { color: var(--text-muted); font-size: 0.85rem; padding-bottom: 0.7rem; }
+.falt-excel { min-width: 96px; }
+
+.falt-vacio {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+.falt-vacio strong { display: block; color: var(--text-main); margin-bottom: 0.35rem; }
+.falt-vacio-error { color: var(--error); font-weight: 600; }
+.falt-nota { font-size: 0.78rem; color: var(--text-muted); margin: 0.6rem 1.75rem 0.9rem; }
+
+.falt-pedidos {
+  list-style: none;
+  margin: 0;
+  padding: 0 1.75rem 1.5rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.falt-pedido {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.falt-pedido.abierto { border-color: var(--color-primary); }
+.falt-pedido-cab {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4.25rem 5.75rem minmax(0, 1fr) auto 7.5rem 1rem;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.75rem 1rem;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.falt-pedido-cab:hover { background: var(--color-muted-surface); }
+.falt-pedido-cab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.falt-pedido-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.falt-pedido-fecha { color: var(--text-muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.falt-pedido-serv { font-weight: 600; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.falt-pedido-estado {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--badge-secondary-text);
+  background: var(--badge-secondary-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  padding: 0.12rem 0.6rem;
+  white-space: nowrap;
+}
+.falt-pedido-cuenta { font-size: 0.8rem; font-weight: 700; color: var(--falto-fg); text-align: right; white-space: nowrap; }
+.falt-pedido-flecha { color: var(--text-muted); font-size: 0.8rem; text-align: center; transition: transform 0.15s ease; }
+.falt-pedido.abierto .falt-pedido-flecha { transform: rotate(180deg); color: var(--color-primary); }
+
+.falt-items { border-top: 1px solid var(--border-color); padding-bottom: 0.75rem; }
+.falt-items-cab,
+.falt-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem 5.5rem;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.55rem 1rem;
+}
+.falt-items-cab {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-top: 0.65rem;
+  padding-bottom: 0.35rem;
+}
+.falt-items-cab span:nth-child(n + 2) { text-align: center; }
+.falt-item { border-top: 1px solid var(--border-color); }
+.falt-item.con-falta { background: var(--falto-bg); }
+.falt-item-nombre { font-size: 0.88rem; font-weight: 500; min-width: 0; }
+.falt-item-nombre small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--text-muted); }
+.falt-item-pedido { text-align: center; font-weight: 600; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.falt-items-ayuda { margin: 0.6rem 1rem 0; font-size: 0.78rem; color: var(--text-muted); }
+
+.falt-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.85rem;
+  margin: 0 1.75rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--falto-border);
+  border-radius: var(--radius-md);
+  background: var(--falto-bg);
+}
+.falt-total-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--falto-fg); }
+.falt-total-monto { font-size: 1.5rem; font-weight: 700; color: var(--falto-fg); font-variant-numeric: tabular-nums; }
+.falt-total-detalle { font-size: 0.85rem; color: var(--text-muted); }
+
+.falt-tabla tr.falt-grupo td {
+  background: var(--color-muted-surface);
+  font-weight: 700;
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+.falt-tabla th { white-space: nowrap; }
+.falt-grupo-cuenta { margin-left: 0.6rem; font-size: 0.78rem; font-weight: 500; color: var(--text-muted); }
+.falt-tabla td.falt-grupo-monto { text-align: right; white-space: nowrap; color: var(--falto-fg); }
+
+@media (max-width: 640px) {
+  .falt-header { padding-bottom: 0.5rem; }
+  .agenda-tabs.falt-tabs { padding: 0 1rem; }
+  .falt-barra { padding: 0.9rem 1rem 0.75rem; }
+  .falt-buscar, .falt-servicio { max-width: none; }
+  .falt-barra-cuenta { padding-bottom: 0; }
+  .falt-pedidos { padding: 0 1rem 1.25rem; }
+  .falt-nota { margin: 0.6rem 1rem 0.9rem; }
+  .falt-total { margin: 0 1rem; }
+  .falt-pedido-cab {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "num fecha flecha"
+      "serv serv serv"
+      "estado cuenta cuenta";
+    row-gap: 0.35rem;
+  }
+  .falt-pedido-num { grid-area: num; }
+  .falt-pedido-fecha { grid-area: fecha; justify-self: end; }
+  .falt-pedido-flecha { grid-area: flecha; }
+  .falt-pedido-serv { grid-area: serv; white-space: normal; }
+  .falt-pedido-estado { grid-area: estado; justify-self: start; }
+  .falt-pedido-cuenta { grid-area: cuenta; }
+  .falt-items-cab, .falt-item { grid-template-columns: minmax(0, 1fr) 3.5rem 4.75rem; gap: 0.6rem; padding-left: 0.85rem; padding-right: 0.85rem; }
+
+  .mobile-cards-table tr.falt-grupo {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    padding: 0.6rem 0.15rem 0;
+  }
+  .mobile-cards-table tr.falt-grupo td { width: auto; background: none; border: none; padding: 0; text-align: left; display: block; }
+  .mobile-cards-table tr.falt-grupo td::before { content: none; }
+  .mobile-cards-table tr.falt-pie td:first-child { display: none; }
+  .mobile-cards-table tr.falt-pie td::before { content: 'Total'; }
+}
