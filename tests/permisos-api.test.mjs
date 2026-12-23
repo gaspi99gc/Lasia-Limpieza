@@ -104,7 +104,8 @@ test('pedidos de insumos: cada rol conserva lo que hace en su pantalla', () => {
     son('POST', '/api/supply-requests', ['admin', 'purchases', 'supervisor']);
     son('PATCH', '/api/supply-requests', ['admin', 'purchases', 'supervisor', 'supervisor_tecnico']);
     son('DELETE', '/api/supply-requests', ['admin', 'purchases']);
-    son('PATCH', '/api/supply-requests/items', ['admin', 'purchases', 'supervisor_tecnico']);
+    // El faltante lo anota Compras desde 2026-12-23 (el técnico nunca lo usó).
+    son('PATCH', '/api/supply-requests/items', ['admin', 'purchases']);
     son('POST', '/api/supply-requests/items', ['admin', 'purchases', 'supervisor']);
     son('DELETE', '/api/supply-requests/items', ['admin', 'purchases', 'supervisor']);
 });
