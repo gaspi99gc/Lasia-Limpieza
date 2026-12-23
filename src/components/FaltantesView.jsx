@@ -2,8 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import RegistrarFaltantes from '@/components/RegistrarFaltantes';
-import { totalesPorServicio } from '@/lib/faltantes';
-import { formatArgentinaDate, formatArgentinaDateTime, getArgentinaDateStamp, parseAppDate } from '@/lib/datetime';
+import { hojaExcelPorServicio, totalesPorServicio } from '@/lib/faltantes';
+import { formatArgentinaDate, getArgentinaDateStamp, parseAppDate } from '@/lib/datetime';
 import { notify } from '@/lib/toast';
 import { downloadWorkbook } from '@/lib/xlsx-download';
 
@@ -154,29 +154,21 @@ function InformeFaltantes({ desde, hasta }) {
         if (!filas.length) { notify.error('No hay faltantes para exportar.'); return; }
         const XLSX = await import('xlsx');
 
+        // Primera hoja: el detalle de cada servicio, listo para pasar a limpio.
+        const wsServicios = XLSX.utils.aoa_to_sheet(
+            hojaExcelPorServicio(filas, (f) => (f ? formatArgentinaDate(f) : '')),
+        );
+        wsServicios['!cols'] = [{ wch: 9 }, { wch: 11 }, { wch: 34 }, { wch: 10 }, { wch: 16 }, { wch: 15 }, { wch: 8 }, { wch: 15 }, { wch: 13 }];
+
         const resumen = [['Servicio', 'Insumos con faltante', 'Monto']];
         for (const g of grupos) resumen.push([g.servicio, g.faltantes, g.monto]);
         resumen.push(['TOTAL', filas.length, total]);
         const wsResumen = XLSX.utils.aoa_to_sheet(resumen);
         wsResumen['!cols'] = [{ wch: 40 }, { wch: 20 }, { wch: 14 }];
 
-        const detalle = [['Servicio', 'Pedido', 'Fecha', 'Insumo', 'Unidad', 'Proveedor', 'Cantidad pedida', 'Faltó', 'Precio unitario', 'Monto', 'Anotado por', 'Anotado el']];
-        for (const g of grupos) {
-            for (const f of g.filas) {
-                detalle.push([
-                    f.servicio, f.request_id, f.fecha ? formatArgentinaDate(f.fecha) : '', f.insumo, f.unidad, f.proveedor,
-                    f.pedido, f.falto, f.precio || '', f.monto, f.anotado_por || '', f.anotado_at ? formatArgentinaDateTime(f.anotado_at) : '',
-                ]);
-            }
-            detalle.push([`Subtotal ${g.servicio}`, '', '', '', '', '', '', '', '', g.monto, '', '']);
-        }
-        detalle.push(['TOTAL', '', '', '', '', '', '', '', '', total, '', '']);
-        const wsDetalle = XLSX.utils.aoa_to_sheet(detalle);
-        wsDetalle['!cols'] = [{ wch: 34 }, { wch: 8 }, { wch: 11 }, { wch: 32 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 20 }, { wch: 18 }];
-
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, wsResumen, 'Por servicio');
-        XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle');
+        XLSX.utils.book_append_sheet(wb, wsServicios, 'Detalle por servicio');
+        XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
         const serv = servicioActivo ? `_${servicioActivo.replace(/[^\w-]+/g, '_').slice(0, 40)}` : '';
         downloadWorkbook(XLSX, wb, `Faltantes${serv}_${desde}_a_${hasta}.xlsx`);
     };
