@@ -114,7 +114,7 @@ export async function GET(req) {
             for (let from = 0; ; from += PAGE) {
                 const { data, error } = await supabase
                     .from('supply_request_items')
-                    .select('id, request_id, cantidad, cantidad_original, supply_id, faltante, agregado, marcado_at, marcado_por, editado_por, editado_at, eliminado, eliminado_por, eliminado_at, supplies:supply_id(nombre, unidad)')
+                    .select('id, request_id, cantidad, cantidad_original, supply_id, faltante, cantidad_faltante, faltante_por, faltante_at, agregado, marcado_at, marcado_por, editado_por, editado_at, eliminado, eliminado_por, eliminado_at, supplies:supply_id(nombre, unidad)')
                     .in('request_id', requestIds)
                     .order('id', { ascending: true })
                     .range(from, from + PAGE - 1);
@@ -149,6 +149,9 @@ export async function GET(req) {
                 nombre: item.supplies?.nombre || null,
                 unidad: item.supplies?.unidad || null,
                 faltante: Boolean(item.faltante),
+                cantidad_faltante: item.cantidad_faltante ?? null,
+                faltante_por: item.faltante_por || null,
+                faltante_at: item.faltante_at || null,
                 agregado: Boolean(item.agregado),
                 marcado_at: item.marcado_at || null,
                 marcado_por: item.marcado_por || null,
