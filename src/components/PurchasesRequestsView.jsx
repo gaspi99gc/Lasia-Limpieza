@@ -721,6 +721,9 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
     // algo sin tener que pedirle al supervisor que la cambie.
     const [notas, setNotas] = useState(request.notas || '');
     const [notasBusy, setNotasBusy] = useState(false);
+    // Cada casilla "Faltó" se bloquea sola mientras guarda: si se bloquearan
+    // todas, al pasar con Tab a la siguiente se perdería el foco.
+    const [faltoGuardando, setFaltoGuardando] = useState(() => new Set());
 
     const notasCambiaron = notas.trim() !== (request.notas || '').trim();
     // Cerrado: solo se anota lo que faltó (la API no deja tocar nada más).
@@ -819,7 +822,7 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
     };
 
     const handleFaltante = async (item, valor) => {
-        setBusy(true);
+        setFaltoGuardando(prev => new Set(prev).add(item.id));
         setError('');
         try {
             const updated = await callPatch(item.id, { cantidad_faltante: valor, faltante_por: userLabel });
@@ -833,7 +836,11 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
         } catch (e) {
             setError(e.message);
         } finally {
-            setBusy(false);
+            setFaltoGuardando(prev => {
+                const next = new Set(prev);
+                next.delete(item.id);
+                return next;
+            });
         }
     };
 
@@ -943,6 +950,7 @@ function EditRequestModal({ request, supplies, currentUser, onClose, onItemsChan
                             onEdit={handleEditCantidad}
                             onDelete={handleDelete}
                             onFaltante={handleFaltante}
+                            faltoGuardando={faltoGuardando.has(item.id)}
                         />
                     ))}
                 </div>
@@ -1055,7 +1063,7 @@ const COL_BORRAR = '24px';
 
 const fmtCantidad = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
 
-function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltante, readOnly = false, showFaltante = false, canFaltante = false }) {
+function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltante, faltoGuardando = false, readOnly = false, showFaltante = false, canFaltante = false }) {
     const [draftQty, setDraftQty] = useState(String(item.cantidad));
     // Sincronizar si la prop cambia externamente.
     useEffect(() => { setDraftQty(String(item.cantidad)); }, [item.cantidad]);
@@ -1140,7 +1148,7 @@ function EditRequestItemRow({ item, isLast, disabled, onEdit, onDelete, onFaltan
                         onChange={e => setDraftFalto(e.target.value.replace(/[^\d.,]/g, ''))}
                         onBlur={() => faltoDirty && onFaltante(item, draftFalto)}
                         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                        disabled={disabled}
+                        disabled={disabled || faltoGuardando}
                         aria-label={`Cuánto faltó de ${item.nombre}`}
                         title="Cuánto no entregó el proveedor. Vacío = llegó todo."
                         style={{
