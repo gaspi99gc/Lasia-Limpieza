@@ -83,7 +83,7 @@ export default function AdelantoUnicoModal({ planillas, onClose, onGuardado }) {
                 if (!vivo) return;
                 // Solo activos: un adelanto a alguien que ya no trabaja acá sería
                 // un error de carga, no una excepción.
-                setEmpleados((Array.isArray(data) ? data : []).filter(e => e.activo !== false));
+                setEmpleados((Array.isArray(data) ? data : []).filter(e => e.estado_empleado === 'Activo'));
             })
             .catch(() => {});
         return () => { vivo = false; };
@@ -113,30 +113,22 @@ export default function AdelantoUnicoModal({ planillas, onClose, onGuardado }) {
         if (error) return;
         setGuardando(true);
         try {
-            // El PUT reemplaza todas las líneas, así que primero traemos las que
-            // ya tiene la planilla y mandamos el conjunto completo con la nueva.
-            // Se lee en el momento de guardar (y no al abrir el modal) para no
-            // pisar lo que se haya cargado en el medio desde otra pantalla.
+            // Se lee solo para avisar si ya figura; se guarda nada más que la
+            // línea nueva, sin reescribir las que ya están.
             const res = await fetch(`/api/payment-sheets/${planilla.id}`);
             if (!res.ok) { notify.error('No se pudo leer la planilla.'); return; }
             const actual = await res.json();
-            const lineas = (actual.lines || []).map(l => ({ operario: l.operario, monto: Number(l.monto) }));
 
             const nombre = nombrePlanilla(elegido);
-            const yaEsta = lineas.some(l => normalizeText(l.operario) === normalizeText(nombre));
+            const yaEsta = (actual.lines || []).some(l => normalizeText(l.operario) === normalizeText(nombre));
             if (yaEsta && !confirm(`${nombre} ya figura en esta planilla. ¿Agregarlo igual como una segunda línea?`)) {
                 return;
             }
 
-            const guardado = await fetch(`/api/payment-sheets/${planilla.id}`, {
-                method: 'PUT',
+            const guardado = await fetch(`/api/payment-sheets/${planilla.id}/lineas`, {
+                method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    tipo: actual.tipo,
-                    nombre: actual.nombre,
-                    fecha: actual.fecha,
-                    lines: [...lineas, { operario: nombre, monto: nMonto }],
-                }),
+                body: JSON.stringify({ operario: nombre, monto: nMonto }),
             });
             const json = await guardado.json().catch(() => ({}));
             if (!guardado.ok) { notify.error(json.error || 'No se pudo guardar el adelanto.'); return; }
